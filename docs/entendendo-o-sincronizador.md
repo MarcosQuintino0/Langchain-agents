@@ -95,3 +95,6 @@ npm test
 
 Os testes criam consumidores temporários, exercitam a sincronização e apagam esses diretórios ao
 final. Nenhum projeto de automação real é usado durante a suíte.
+
+A etapa que publica branches e Merge Requests está descrita separadamente no
+[guia de publicação automática](publicacao-automatica.md).

@@ -3,6 +3,11 @@ image: node:22-bookworm
 stages:
   - validar
   - impacto
+  - publicar
+
+variables:
+  # A publicação permanece desligada até a configuração manual da service account.
+  QA_SKILLS_PUBLISH_ENABLED: "false"
 
 default:
   before_script:
@@ -30,4 +35,19 @@ calcular-impacto:
     when: always
     paths:
       - plano-impacto.json
+    expire_in: 30 days
+
+publicar-atualizacoes:
+  stage: publicar
+  needs:
+    - job: calcular-impacto
+      artifacts: true
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ && $QA_SKILLS_PUBLISH_ENABLED == "true"'
+  script:
+    - node scripts/publicar-atualizacoes.mjs --executar --plano plano-impacto.json --saida resultado-publicacao.json
+  artifacts:
+    when: always
+    paths:
+      - resultado-publicacao.json
     expire_in: 30 days

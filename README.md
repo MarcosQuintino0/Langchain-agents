@@ -20,6 +20,7 @@ Não é um plugin, pacote npm ou submodule.
 | `catalog.json` | Lista as skills e informa as dependências entre elas. |
 | `consumers.json` | Lista os projetos consumidores e as skills usadas por cada um. |
 | `scripts/sincronizar-skills.mjs` | Faz a cópia seletiva, confere hashes e calcula impacto. Normalmente não precisa ser editado. |
+| `scripts/publicar-atualizacoes.mjs` | Cria branches e MRs nos consumidores quando a publicação estiver habilitada. |
 | `tests/` | Garante que a sincronização continue funcionando. |
 | `docs/` | Contém o guia prático e a explicação técnica do sincronizador. |
 | `package.json` e `package-lock.json` | Registram os comandos e dependências Node. O npm usa esses arquivos automaticamente. |
@@ -74,6 +75,12 @@ Para calcular quais skills foram impactadas:
 npm run calcular-impacto
 ```
 
+Para simular localmente quais consumidores receberiam uma atualização:
+
+```bash
+npm run simular-publicacao -- --versao v1.2.0 --commit local
+```
+
 O comando de sincronização manual está explicado no [guia prático](docs/guia-pratico.md).
 Quem precisar alterar o script pode consultar
 [como o sincronizador funciona](docs/entendendo-o-sincronizador.md).
@@ -82,11 +89,13 @@ Quem precisar alterar o script pode consultar
 
 - Fase 1: catálogo central e sincronização local prontos.
 - Fase 2: CRM cadastrado como primeiro projeto consumidor.
-- Fase 3: criar a identidade do robô e abrir MRs automaticamente.
+- Fase 3: publicador implementado; ativação depende da configuração manual da service account.
 - Fase 4: identificar APIs ainda sem testes.
 
 Nenhum token deve ser salvo neste repositório. As configurações sensíveis do GitLab serão
 feitas manualmente na Fase 3.
+
+Consulte o [guia de publicação automática](docs/publicacao-automatica.md) antes de habilitar o job.
 
 ## Origem inicial
 
