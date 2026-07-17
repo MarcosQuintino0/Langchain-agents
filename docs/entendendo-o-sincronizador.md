@@ -7,7 +7,7 @@ Este documento é destinado a quem precisar alterar
 ## Por que o sincronizador existe
 
 Os projetos consumidores não usam npm, plugin ou submodule. Portanto, precisamos de uma ferramenta
-pequena que leia a escolha de cada projeto e copie os arquivos corretos para `.agents/skills`.
+pequena que leia o cadastro central e copie os arquivos corretos para `.agents/skills`.
 
 O sincronizador trabalha somente com arquivos locais. Ele não acessa o GitLab, não cria branch e
 não abre Merge Request.
@@ -18,13 +18,16 @@ não abre Merge Request.
 | --- | --- | --- |
 | `validar` | `validarRepositorio` | Confere catálogo, consumidores, dependências e arquivos das skills. |
 | `sincronizar` | `sincronizarSkills` | Copia as skills necessárias e grava `skills.lock.json`. |
-| `verificar` | `verificarSincronizacao` | Compara a configuração, o lock e os hashes instalados. |
+| `verificar` | `verificarSincronizacao` | Compara o cadastro central, o lock e os hashes instalados. |
 | `impacto` | `calcularImpactoDosCaminhos` | Descobre quais skills foram afetadas por arquivos modificados. |
 
 ## Fluxo da sincronização
 
 ```text
-skills.config.json
+consumers.json
+       |
+       v
+localizarConsumidor
        |
        v
 carregarCatalogo
@@ -77,7 +80,7 @@ pasta recém-criada.
 
 ## Por que alguns campos continuam em inglês
 
-Campos como `schemaVersion`, `requestedSkills`, `dependencies` e `installed` pertencem aos formatos
+Campos como `schemaVersion`, `projectPath`, `dependencies` e `installed` pertencem aos formatos
 JSON usados pelo catálogo e pelos consumidores. Eles foram mantidos para que o contrato dos arquivos
 seja estável. Funções, variáveis, comandos, mensagens e comentários do código estão em português.
 

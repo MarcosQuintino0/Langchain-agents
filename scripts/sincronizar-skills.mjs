@@ -11,7 +11,7 @@
  * 5. calcular quais skills foram impactadas entre duas referências Git.
  *
  * As propriedades em inglês presentes nos arquivos JSON, como `schemaVersion`,
- * `requestedSkills` e `installed`, fazem parte do formato desses arquivos.
+ * `dependencies` e `installed`, fazem parte do formato desses arquivos.
  * Os nomes internos do código e os comandos usados pelo time ficam em português.
  *
  * No uso normal, prefira os comandos npm documentados no README.
@@ -116,6 +116,22 @@ export async function carregarCatalogo(raiz = raizRepositorio) {
   return lerJson(caminho.join(raiz, "catalog.json"));
 }
 
+/** Carrega a lista central de projetos consumidores. */
+export async function carregarConsumidores(raiz = raizRepositorio) {
+  return lerJson(caminho.join(raiz, "consumers.json"));
+}
+
+/** Localiza um consumidor pelo caminho completo do projeto no GitLab. */
+export function localizarConsumidor(cadastroConsumidores, projetoConsumidor) {
+  const consumidor = cadastroConsumidores.consumers?.find(
+    (item) => item.projectPath === projetoConsumidor,
+  );
+  if (!consumidor) {
+    falhar(`Projeto consumidor não encontrado em consumers.json: ${projetoConsumidor}`);
+  }
+  return consumidor;
+}
+
 /**
  * Resolve as skills solicitadas e suas dependências.
  *
@@ -124,7 +140,7 @@ export async function carregarCatalogo(raiz = raizRepositorio) {
  */
 export function resolverSkills(catalogo, skillsSolicitadas) {
   if (!Array.isArray(skillsSolicitadas) || skillsSolicitadas.length === 0) {
-    falhar("requestedSkills deve conter pelo menos uma skill.");
+    falhar("A lista de skills deve conter pelo menos uma skill.");
   }
 
   const skillsResolvidas = [];
@@ -156,6 +172,7 @@ export function resolverSkills(catalogo, skillsSolicitadas) {
 export async function validarRepositorio(raiz = raizRepositorio) {
   const catalogo = await carregarCatalogo(raiz);
   if (catalogo.schemaVersion !== 1) falhar("catalog.json deve usar schemaVersion 1.");
+  if (!catalogo.projectPath) falhar("catalog.json deve declarar projectPath.");
   if (!catalogo.skills || typeof catalogo.skills !== "object") {
     falhar("catalog.json não contém skills.");
   }
@@ -189,7 +206,7 @@ export async function validarRepositorio(raiz = raizRepositorio) {
   // Resolver cada skill isoladamente valida dependências ausentes e ciclos.
   for (const nome of Object.keys(catalogo.skills)) resolverSkills(catalogo, [nome]);
 
-  const cadastroConsumidores = await lerJson(caminho.join(raiz, "consumers.json"));
+  const cadastroConsumidores = await carregarConsumidores(raiz);
   if (
     cadastroConsumidores.schemaVersion !== 1 ||
     !Array.isArray(cadastroConsumidores.consumers)
@@ -198,12 +215,13 @@ export async function validarRepositorio(raiz = raizRepositorio) {
   }
 
   for (const consumidor of cadastroConsumidores.consumers) {
-    if (!consumidor.projectPath || !consumidor.defaultBranch || !consumidor.configPath) {
-      falhar("Consumidor deve declarar projectPath, defaultBranch e configPath.");
+    if (!consumidor.projectPath || !consumidor.defaultBranch) {
+      falhar("Consumidor deve declarar projectPath e defaultBranch.");
     }
-    if (caminho.isAbsolute(consumidor.configPath) || consumidor.configPath.includes("..")) {
-      falhar(`configPath inseguro em ${consumidor.projectPath}.`);
+    if (!Array.isArray(consumidor.skills) || consumidor.skills.length === 0) {
+      falhar(`Consumidor ${consumidor.projectPath} deve declarar pelo menos uma skill.`);
     }
+    resolverSkills(catalogo, consumidor.skills);
   }
 
   return {
@@ -286,23 +304,20 @@ async function renomearComNovaTentativa(origem, destino) {
  * no lock anterior são removidas; pastas locais não gerenciadas são preservadas.
  */
 export async function sincronizarSkills({
-  caminhoConfiguracao,
+  projetoConsumidor,
   raizProjeto,
   versao = "local",
   commit = "local",
   raiz = raizRepositorio,
 }) {
-  if (!caminhoConfiguracao || !raizProjeto) {
-    falhar("A sincronização exige o arquivo de configuração e o projeto de destino.");
+  if (!projetoConsumidor || !raizProjeto) {
+    falhar("A sincronização exige o consumidor e o projeto de destino.");
   }
 
   const catalogo = await carregarCatalogo(raiz);
-  const configuracao = await lerJson(caminho.resolve(caminhoConfiguracao));
-  if (configuracao.schemaVersion !== 1) {
-    falhar("skills.config.json deve usar schemaVersion 1.");
-  }
-
-  const skillsResolvidas = resolverSkills(catalogo, configuracao.requestedSkills);
+  const cadastroConsumidores = await carregarConsumidores(raiz);
+  const consumidor = localizarConsumidor(cadastroConsumidores, projetoConsumidor);
+  const skillsResolvidas = resolverSkills(catalogo, consumidor.skills);
   const diretorioAgents = caminho.join(caminho.resolve(raizProjeto), ".agents");
   const diretorioSkills = caminho.join(diretorioAgents, "skills");
   const caminhoLock = caminho.join(diretorioAgents, "skills.lock.json");
@@ -358,7 +373,7 @@ export async function sincronizarSkills({
   }
 
   // O lock registra exatamente o que foi instalado para permitir auditoria posterior.
-  const skillsDiretas = new Set(configuracao.requestedSkills);
+  const skillsDiretas = new Set(consumidor.skills);
   const skillsInstaladas = [];
   for (const nome of skillsResolvidas) {
     const resumoHash = await calcularHashDiretorio(caminho.join(diretorioSkills, nome));
@@ -372,7 +387,8 @@ export async function sincronizarSkills({
 
   const lock = {
     schemaVersion: 1,
-    catalogProject: configuracao.catalogProject || null,
+    catalogProject: catalogo.projectPath,
+    consumerProject: consumidor.projectPath,
     resolvedRelease: versao,
     resolvedCommit: commit,
     installed: skillsInstaladas,
@@ -382,27 +398,34 @@ export async function sincronizarSkills({
 }
 
 /**
- * Compara a configuração, o lock e os arquivos instalados.
+ * Compara o cadastro central, o lock e os arquivos instalados.
  * Qualquer diferença indica que a cópia deve ser sincronizada novamente.
  */
 export async function verificarSincronizacao({
-  caminhoConfiguracao,
+  projetoConsumidor,
   raizProjeto,
   raiz = raizRepositorio,
 }) {
-  if (!caminhoConfiguracao || !raizProjeto) {
-    falhar("A verificação exige o arquivo de configuração e o projeto de destino.");
+  if (!projetoConsumidor || !raizProjeto) {
+    falhar("A verificação exige o consumidor e o projeto de destino.");
   }
 
-  const configuracao = await lerJson(caminho.resolve(caminhoConfiguracao));
   const catalogo = await carregarCatalogo(raiz);
-  const skillsEsperadas = resolverSkills(catalogo, configuracao.requestedSkills);
+  const cadastroConsumidores = await carregarConsumidores(raiz);
+  const consumidor = localizarConsumidor(cadastroConsumidores, projetoConsumidor);
+  const skillsEsperadas = resolverSkills(catalogo, consumidor.skills);
   const caminhoLock = caminho.join(
     caminho.resolve(raizProjeto),
     ".agents",
     "skills.lock.json",
   );
   const lock = await lerJson(caminhoLock);
+  if (lock.catalogProject !== catalogo.projectPath) {
+    falhar(`Lock pertence a outro catálogo: ${lock.catalogProject || "não informado"}.`);
+  }
+  if (lock.consumerProject && lock.consumerProject !== consumidor.projectPath) {
+    falhar(`Lock pertence a outro consumidor: ${lock.consumerProject}.`);
+  }
   const nomesInstalados = (lock.installed || []).map((item) => item.name);
 
   for (const nome of nomesInstalados) validarNome(nome, "Nome de skill no lock");
@@ -501,8 +524,8 @@ function listarArquivosAlteradosNoGit(raiz, referenciaInicial, referenciaFinal) 
 function exibirAjuda() {
   console.log(`Uso:
   node scripts/sincronizar-skills.mjs validar
-  node scripts/sincronizar-skills.mjs sincronizar --config <arquivo> --projeto <repo> [--versao <tag>] [--commit <sha>]
-  node scripts/sincronizar-skills.mjs verificar --config <arquivo> --projeto <repo>
+  node scripts/sincronizar-skills.mjs sincronizar --consumidor <projeto-gitlab> --projeto <repo-local> [--versao <tag>] [--commit <sha>]
+  node scripts/sincronizar-skills.mjs verificar --consumidor <projeto-gitlab> --projeto <repo-local>
   node scripts/sincronizar-skills.mjs impacto [--de <tag>] [--ate <ref>] [--saida <arquivo>]`);
 }
 
@@ -520,7 +543,7 @@ async function executar() {
 
   if (comando === "sincronizar") {
     const lock = await sincronizarSkills({
-      caminhoConfiguracao: opcoes.config,
+      projetoConsumidor: opcoes.consumidor,
       raizProjeto: opcoes.projeto,
       versao: opcoes.versao || "local",
       commit: opcoes.commit || "local",
@@ -531,7 +554,7 @@ async function executar() {
 
   if (comando === "verificar") {
     const lock = await verificarSincronizacao({
-      caminhoConfiguracao: opcoes.config,
+      projetoConsumidor: opcoes.consumidor,
       raizProjeto: opcoes.projeto,
     });
     console.log(`Sincronização válida: ${lock.installed.map((item) => item.name).join(", ")}.`);

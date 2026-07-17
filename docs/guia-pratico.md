@@ -6,35 +6,35 @@ o código do sincronizador para manter uma skill.
 ## Conceitos principais
 
 - **Catálogo central:** este repositório, onde ficam as versões oficiais.
-- **Projeto consumidor:** um projeto de automação que utiliza uma ou mais skills.
+- **Projeto consumidor:** um projeto de automação que recebe uma ou mais skills.
 - **Dependência:** uma skill necessária para outra funcionar. Por exemplo, `qa-api` precisa de
   `graphify`.
-- **Sincronizador:** o script que lê a configuração do consumidor e faz a cópia correta.
+- **Sincronizador:** o script que consulta `consumers.json` e faz a cópia correta.
 
-O sincronizador não é uma skill e não é usado pela IA. Ele é apenas uma ferramenta de
-manutenção dos arquivos.
+O sincronizador não é uma skill e não é usado pela IA. Ele é apenas uma ferramenta de manutenção
+dos arquivos.
 
-## Configuração de um projeto consumidor
+## Cadastrar um projeto consumidor
 
-Cada consumidor terá um arquivo `.agents/skills.config.json` semelhante a este:
+O projeto e suas skills são declarados somente no `consumers.json` central:
 
 ```json
 {
-  "schemaVersion": 1,
-  "catalogProject": "nexdom/tecnologia/qualidade/agentes/qa-agent-skills",
-  "requestedSkills": ["qa-api"]
+  "projectPath": "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
+  "defaultBranch": "master",
+  "skills": ["qa-api", "qa-api-fuzz"]
 }
 ```
 
-Somente `requestedSkills` muda de um projeto para outro.
+Não é necessário criar um arquivo de configuração no projeto consumidor.
 
-Exemplos:
+Exemplos de seleção:
 
 - automação de API: `qa-api`;
-- automação com fuzzing: `qa-api-fuzz`;
+- automação de API com fuzzing: `qa-api` e `qa-api-fuzz`;
 - futura automação frontend: `qa-frontend`.
 
-As dependências não precisam ser repetidas. Ao pedir `qa-api-fuzz`, o catálogo inclui
+As dependências não precisam ser repetidas. Ao selecionar `qa-api-fuzz`, o catálogo inclui
 automaticamente `qa-api` e `graphify`.
 
 ## Sincronização manual
@@ -43,7 +43,7 @@ Enquanto a automação do GitLab ainda não existe, a sincronização pode ser t
 
 ```powershell
 node scripts/sincronizar-skills.mjs sincronizar `
-  --config C:/automacao-crm/crm-backend-e2e-cypress/.agents/skills.config.json `
+  --consumidor nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress `
   --projeto C:/automacao-crm/crm-backend-e2e-cypress `
   --versao local `
   --commit local
@@ -53,9 +53,8 @@ O resultado no consumidor será:
 
 ```text
 .agents/
-├── skills.config.json  <- escolha feita pelo projeto
-├── skills.lock.json    <- versão e hashes gerados
-└── skills/             <- cópia das skills selecionadas
+├── skills.lock.json  <- versão e hashes gerados
+└── skills/           <- cópia das skills selecionadas
 ```
 
 O arquivo `skills.lock.json` não deve ser editado manualmente. Ele serve para detectar se a cópia
@@ -65,7 +64,7 @@ Para conferir uma sincronização existente:
 
 ```powershell
 node scripts/sincronizar-skills.mjs verificar `
-  --config C:/automacao-crm/crm-backend-e2e-cypress/.agents/skills.config.json `
+  --consumidor nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress `
   --projeto C:/automacao-crm/crm-backend-e2e-cypress
 ```
 
@@ -95,10 +94,8 @@ Exemplo de cadastro:
 }
 ```
 
-## Para que serve o consumers.json
+## O que acontecerá na Fase 3
 
-Ele informa quais projetos a futura pipeline deve consultar. Apenas adicionar um projeto nesse
-arquivo não altera o projeto e não abre Merge Request nesta fase.
-
-Na Fase 3, a pipeline usará essa lista para encontrar os consumidores afetados e abrir um MR usando
-a identidade técnica criada manualmente no GitLab.
+A pipeline consultará `consumers.json`, encontrará os projetos afetados e abrirá um MR usando a
+identidade técnica criada manualmente no GitLab. Não será necessário editar os consumidores quando
+uma skill receber uma nova versão.

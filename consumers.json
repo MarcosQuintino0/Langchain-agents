@@ -4,7 +4,7 @@
     {
       "projectPath": "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
       "defaultBranch": "master",
-      "configPath": ".agents/skills.config.json"
+      "skills": ["qa-api", "qa-api-fuzz"]
     }
   ]
 }

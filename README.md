@@ -6,7 +6,7 @@ automações.
 A ideia é simples:
 
 1. as skills são alteradas somente aqui;
-2. cada projeto de automação informa quais skills utiliza;
+2. o arquivo central `consumers.json` informa quais skills cada projeto utiliza;
 3. o sincronizador copia somente essas skills e suas dependências para o projeto;
 4. futuramente, o GitLab abrirá um Merge Request com essa atualização.
 
@@ -18,7 +18,7 @@ Não é um plugin, pacote npm ou submodule.
 | --- | --- |
 | `skills/` | Conteúdo oficial das skills. É onde o time normalmente trabalha. |
 | `catalog.json` | Lista as skills e informa as dependências entre elas. |
-| `consumers.json` | Lista os projetos que poderão receber atualizações. Por enquanto é apenas um cadastro. |
+| `consumers.json` | Lista os projetos consumidores e as skills usadas por cada um. |
 | `scripts/sincronizar-skills.mjs` | Faz a cópia seletiva, confere hashes e calcula impacto. Normalmente não precisa ser editado. |
 | `tests/` | Garante que a sincronização continue funcionando. |
 | `docs/` | Contém o guia prático e a explicação técnica do sincronizador. |
@@ -28,13 +28,13 @@ Não é um plugin, pacote npm ou submodule.
 
 ## Exemplo simples
 
-Se um projeto pedir somente `qa-api`:
+Se um projeto usar somente `qa-api`, seu cadastro central será:
 
 ```json
 {
-  "schemaVersion": 1,
-  "catalogProject": "nexdom/tecnologia/qualidade/agentes/qa-agent-skills",
-  "requestedSkills": ["qa-api"]
+  "projectPath": "grupo/projeto-api-automation",
+  "defaultBranch": "master",
+  "skills": ["qa-api"]
 }
 ```
 
@@ -81,7 +81,7 @@ Quem precisar alterar o script pode consultar
 ## Situação atual
 
 - Fase 1: catálogo central e sincronização local prontos.
-- Fase 2: configurar o CRM como primeiro projeto consumidor.
+- Fase 2: CRM cadastrado como primeiro projeto consumidor.
 - Fase 3: criar a identidade do robô e abrir MRs automaticamente.
 - Fase 4: identificar APIs ainda sem testes.
 
