@@ -1,5 +1,6 @@
 {
   "schemaVersion": 1,
+  "projectPath": "nexdom/tecnologia/qualidade/agentes/qa-agent-skills",
   "skills": {
     "graphify": {
       "path": "skills/graphify",

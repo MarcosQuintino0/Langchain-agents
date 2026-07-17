@@ -22,31 +22,11 @@ import {
   verificarSincronizacao,
 } from "../scripts/sincronizar-skills.mjs";
 
+const projetoConsumidorCRM =
+  "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress";
+
 async function criarRepositorioTemporario() {
   return sistemaArquivos.mkdtemp(caminho.join(raizRepositorio, ".tmp-test-"));
-}
-
-async function escreverConfiguracao(raizProjeto, skillsSolicitadas) {
-  const caminhoConfiguracao = caminho.join(
-    raizProjeto,
-    ".agents",
-    "skills.config.json",
-  );
-  await sistemaArquivos.mkdir(caminho.dirname(caminhoConfiguracao), { recursive: true });
-  await sistemaArquivos.writeFile(
-    caminhoConfiguracao,
-    `${JSON.stringify(
-      {
-        schemaVersion: 1,
-        catalogProject: "nexdom/tecnologia/qualidade/agentes/qa-agent-skills",
-        requestedSkills: skillsSolicitadas,
-      },
-      null,
-      2,
-    )}\n`,
-    "utf8",
-  );
-  return caminhoConfiguracao;
 }
 
 teste("valida o catálogo e as skills reais", async () => {
@@ -65,7 +45,23 @@ teste("resolve dependências em ordem estável", async () => {
   ]);
 });
 
-teste("sincroniza somente o conjunto selecionado e preserva skill não gerenciada", async () => {
+teste("rejeita projeto que não está cadastrado como consumidor", async () => {
+  const raizProjeto = await criarRepositorioTemporario();
+  try {
+    await verificar.rejects(
+      () =>
+        sincronizarSkills({
+          projetoConsumidor: "grupo/projeto-inexistente",
+          raizProjeto,
+        }),
+      /não encontrado em consumers.json/,
+    );
+  } finally {
+    await sistemaArquivos.rm(raizProjeto, { recursive: true, force: true });
+  }
+});
+
+teste("sincroniza as skills do consumidor e preserva skill não gerenciada", async () => {
   const raizProjeto = await criarRepositorioTemporario();
   try {
     const skillNaoGerenciada = caminho.join(
@@ -81,39 +77,33 @@ teste("sincroniza somente o conjunto selecionado e preserva skill não gerenciad
       "utf8",
     );
 
-    const caminhoConfiguracao = await escreverConfiguracao(raizProjeto, ["qa-api"]);
     const primeiraSincronizacao = await sincronizarSkills({
-      caminhoConfiguracao,
+      projetoConsumidor: projetoConsumidorCRM,
       raizProjeto,
-      versao: "v1.0.0",
+      versao: "v1.1.0",
       commit: "abc",
     });
     verificar.deepEqual(
       primeiraSincronizacao.installed.map((item) => item.name),
-      ["graphify", "qa-api"],
+      ["graphify", "qa-api", "qa-api-fuzz"],
     );
     verificar.equal(
       await sistemaArquivos.readFile(caminho.join(skillNaoGerenciada, "SKILL.md"), "utf8"),
       "local",
     );
-    verificar.equal(
-      await sistemaArquivos
-        .stat(caminho.join(raizProjeto, ".agents", "skills", "qa-api-fuzz"))
-        .catch(() => null),
-      null,
-    );
+    verificar.equal(primeiraSincronizacao.consumerProject, projetoConsumidorCRM);
 
     const caminhoLock = caminho.join(raizProjeto, ".agents", "skills.lock.json");
     const primeiroLock = await sistemaArquivos.readFile(caminhoLock, "utf8");
     await sincronizarSkills({
-      caminhoConfiguracao,
+      projetoConsumidor: projetoConsumidorCRM,
       raizProjeto,
-      versao: "v1.0.0",
+      versao: "v1.1.0",
       commit: "abc",
     });
     const segundoLock = await sistemaArquivos.readFile(caminhoLock, "utf8");
     verificar.equal(segundoLock, primeiroLock);
-    await verificarSincronizacao({ caminhoConfiguracao, raizProjeto });
+    await verificarSincronizacao({ projetoConsumidor: projetoConsumidorCRM, raizProjeto });
   } finally {
     await sistemaArquivos.rm(raizProjeto, { recursive: true, force: true });
   }
@@ -122,14 +112,13 @@ teste("sincroniza somente o conjunto selecionado e preserva skill não gerenciad
 teste("detecta alteração manual em skill sincronizada", async () => {
   const raizProjeto = await criarRepositorioTemporario();
   try {
-    const caminhoConfiguracao = await escreverConfiguracao(raizProjeto, ["qa-api"]);
-    await sincronizarSkills({ caminhoConfiguracao, raizProjeto });
+    await sincronizarSkills({ projetoConsumidor: projetoConsumidorCRM, raizProjeto });
     await sistemaArquivos.appendFile(
       caminho.join(raizProjeto, ".agents", "skills", "qa-api", "SKILL.md"),
       "\nalterado\n",
     );
     await verificar.rejects(
-      () => verificarSincronizacao({ caminhoConfiguracao, raizProjeto }),
+      () => verificarSincronizacao({ projetoConsumidor: projetoConsumidorCRM, raizProjeto }),
       /fora da sincronização/,
     );
   } finally {
@@ -140,8 +129,7 @@ teste("detecta alteração manual em skill sincronizada", async () => {
 teste("rejeita nome inseguro adulterado no lock", async () => {
   const raizProjeto = await criarRepositorioTemporario();
   try {
-    const caminhoConfiguracao = await escreverConfiguracao(raizProjeto, ["qa-api"]);
-    await sincronizarSkills({ caminhoConfiguracao, raizProjeto });
+    await sincronizarSkills({ projetoConsumidor: projetoConsumidorCRM, raizProjeto });
     const caminhoLock = caminho.join(raizProjeto, ".agents", "skills.lock.json");
     const lock = JSON.parse(await sistemaArquivos.readFile(caminhoLock, "utf8"));
     lock.installed[0].name = "../../fora";
@@ -151,7 +139,7 @@ teste("rejeita nome inseguro adulterado no lock", async () => {
       "utf8",
     );
     await verificar.rejects(
-      () => verificarSincronizacao({ caminhoConfiguracao, raizProjeto }),
+      () => verificarSincronizacao({ projetoConsumidor: projetoConsumidorCRM, raizProjeto }),
       /inválido/,
     );
   } finally {
@@ -199,11 +187,112 @@ teste("todos os scripts mjs possuem sintaxe válida", async () => {
   }
 });
 
+/**
+ * A suíte da qa-api-fuzz possui um cenário que consome um relatório qa-api.
+ * Criamos uma fixture mínima para que o teste central não dependa de dados de um
+ * produto real nem de artefatos existentes na máquina do executor.
+ */
+async function prepararFixtureDeCobertura(raizProjeto) {
+  const diretorioRelatorio = caminho.join(
+    raizProjeto,
+    ".agents",
+    "state",
+    "qa-api",
+    "reports",
+    "mensagem-rapida",
+  );
+  const diretorioSchemas = caminho.join(raizProjeto, "cypress", "fixtures", "schemas");
+  const diretorioProfiles = caminho.join(
+    raizProjeto,
+    ".agents",
+    "config",
+    "qa-api-fuzz",
+    "profiles",
+  );
+  await sistemaArquivos.mkdir(diretorioRelatorio, { recursive: true });
+  await sistemaArquivos.mkdir(diretorioSchemas, { recursive: true });
+  await sistemaArquivos.mkdir(diretorioProfiles, { recursive: true });
+
+  const endpoint = "/crm/mensagem_rapida/cadastrar";
+  const relatorio = {
+    contract: {
+      sourceFile: "fixture-central",
+      endpoints: [`POST ${endpoint}`],
+      fields: [
+        {
+          name: "titulo",
+          type: "string",
+          attributes: { required: "true", maxLength: "100" },
+        },
+      ],
+      rules: [
+        {
+          id: "titulo-obrigatorio",
+          endpoint,
+          operation: "POST",
+          field: "titulo",
+          condition: "missing",
+          status: 400,
+        },
+      ],
+      permissions: [],
+    },
+    coverage: {
+      coverageByEndpoint: [
+        {
+          endpoint: `POST ${endpoint}`,
+          method: "POST",
+          path: endpoint,
+          confidence: "high",
+          evidence: ["fixture central"],
+        },
+      ],
+    },
+  };
+  const schema = {
+    $schema: "https://json-schema.org/draft/2020-12/schema",
+    type: "object",
+    properties: { id: { type: "integer" }, titulo: { type: "string" } },
+    required: ["id", "titulo"],
+    additionalProperties: true,
+  };
+  const profile = JSON.parse(
+    await sistemaArquivos.readFile(
+      caminho.join(
+        raizProjeto,
+        ".agents",
+        "skills",
+        "qa-api-fuzz",
+        "examples",
+        "crud-stateful.profile.json",
+      ),
+      "utf8",
+    ),
+  );
+  profile.api = "mensagem-rapida";
+
+  await sistemaArquivos.writeFile(
+    caminho.join(diretorioRelatorio, "coverage.json"),
+    `${JSON.stringify(relatorio, null, 2)}\n`,
+    "utf8",
+  );
+  await sistemaArquivos.writeFile(
+    caminho.join(diretorioSchemas, "mensagem-rapida.schema.json"),
+    `${JSON.stringify(schema, null, 2)}\n`,
+    "utf8",
+  );
+  await sistemaArquivos.writeFile(
+    caminho.join(diretorioProfiles, "mensagem-rapida.profile.json"),
+    `${JSON.stringify(profile, null, 2)}\n`,
+    "utf8",
+  );
+}
+
 teste("a suíte qa-api-fuzz passa no layout de consumidor", async () => {
   const raizProjeto = await criarRepositorioTemporario();
   try {
-    const caminhoConfiguracao = await escreverConfiguracao(raizProjeto, ["qa-api-fuzz"]);
-    await sincronizarSkills({ caminhoConfiguracao, raizProjeto });
+    await sincronizarSkills({ projetoConsumidor: projetoConsumidorCRM, raizProjeto });
+    await prepararFixtureDeCobertura(raizProjeto);
     const arquivoDeTeste = caminho.join(
       raizProjeto,
       ".agents",
@@ -212,10 +301,13 @@ teste("a suíte qa-api-fuzz passa no layout de consumidor", async () => {
       "tests",
       "qa-fuzz.test.mjs",
     );
+    const ambiente = { ...processo.env };
+    delete ambiente.NODE_TEST_CONTEXT;
     const resultado = executarProcessoSincrono(processo.execPath, ["--test", arquivoDeTeste], {
       cwd: raizProjeto,
       encoding: "utf8",
       timeout: 120000,
+      env: ambiente,
     });
     verificar.equal(resultado.status, 0, `${resultado.stdout}\n${resultado.stderr}`);
 
