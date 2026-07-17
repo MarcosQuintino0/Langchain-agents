@@ -21,12 +21,16 @@ O projeto e suas skills são declarados somente no `consumers.json` central:
 ```json
 {
   "projectPath": "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
-  "defaultBranch": "master",
+  "defaultBranch": "develop",
   "skills": ["qa-api", "qa-api-fuzz"]
 }
 ```
 
 Não é necessário criar um arquivo de configuração no projeto consumidor.
+
+`defaultBranch` é a branch usada como base da sincronização e como destino do Merge Request.
+No CRM, essa branch é `develop`. Outros projetos podem usar `master` ou `main`, conforme o fluxo
+adotado pelo time.
 
 Exemplos de seleção:
 

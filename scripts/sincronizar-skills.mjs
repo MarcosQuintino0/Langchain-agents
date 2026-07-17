@@ -8,7 +8,7 @@
  * 2. resolver automaticamente as dependências entre skills;
  * 3. copiar somente as skills necessárias para um projeto consumidor;
  * 4. gerar e verificar hashes para detectar alterações manuais;
- * 5. calcular quais skills foram impactadas entre duas referências Git.
+ * 5. calcular quais skills e consumidores foram impactados entre referências Git.
  *
  * As propriedades em inglês presentes nos arquivos JSON, como `schemaVersion`,
  * `dependencies` e `installed`, fazem parte do formato desses arquivos.
@@ -505,6 +505,51 @@ export function calcularImpactoDosCaminhos(catalogo, caminhosAlterados) {
   };
 }
 
+/**
+ * Identifica somente consumidores novos ou com configuração modificada.
+ * Remoções não geram publicação porque o projeto já não é mais consumidor.
+ */
+export function calcularConsumidoresAlterados(cadastroAnterior, cadastroAtual) {
+  const consumidoresAnteriores = new Map(
+    (cadastroAnterior.consumers || []).map((consumidor) => [
+      consumidor.projectPath,
+      JSON.stringify({
+        defaultBranch: consumidor.defaultBranch,
+        skills: [...consumidor.skills].sort(),
+      }),
+    ]),
+  );
+
+  return (cadastroAtual.consumers || [])
+    .filter((consumidor) => {
+      const assinaturaAtual = JSON.stringify({
+        defaultBranch: consumidor.defaultBranch,
+        skills: [...consumidor.skills].sort(),
+      });
+      return consumidoresAnteriores.get(consumidor.projectPath) !== assinaturaAtual;
+    })
+    .map((consumidor) => consumidor.projectPath)
+    .sort();
+}
+
+/** Lê o consumers.json existente em uma referência Git. */
+function carregarConsumidoresNaReferencia(raiz, referencia) {
+  const resultado = executarProcessoSincrono(
+    "git",
+    ["show", `${referencia}:consumers.json`],
+    { cwd: raiz, encoding: "utf8" },
+  );
+  if (resultado.status !== 0) {
+    falhar(`git show falhou: ${String(resultado.stderr || resultado.stdout).trim()}`);
+  }
+
+  try {
+    return JSON.parse(String(resultado.stdout));
+  } catch (erro) {
+    falhar(`consumers.json inválido na referência ${referencia}: ${erro.message}`);
+  }
+}
+
 function listarArquivosAlteradosNoGit(raiz, referenciaInicial, referenciaFinal) {
   if (!referenciaInicial) return [];
 
@@ -574,11 +619,19 @@ async function executar() {
           skillsAlteradas: Object.keys(catalogo.skills).sort(),
           skillsImpactadas: Object.keys(catalogo.skills).sort(),
         };
+    const consumidoresImpactados =
+      opcoes.de && caminhosAlterados.includes("consumers.json")
+        ? calcularConsumidoresAlterados(
+            carregarConsumidoresNaReferencia(raizRepositorio, opcoes.de),
+            carregarConsumidoresNaReferencia(raizRepositorio, referenciaFinal),
+          )
+        : [];
     const saida = {
       de: opcoes.de || null,
       ate: referenciaFinal,
       arquivosAlterados: caminhosAlterados,
       ...impacto,
+      consumidoresImpactados,
     };
 
     if (opcoes.saida) await escreverJson(caminho.resolve(opcoes.saida), saida);

@@ -3,7 +3,7 @@
   "consumers": [
     {
       "projectPath": "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
-      "defaultBranch": "master",
+      "defaultBranch": "develop",
       "skills": ["qa-api", "qa-api-fuzz"]
     }
   ]

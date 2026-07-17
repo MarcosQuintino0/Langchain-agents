@@ -65,8 +65,11 @@ function interpretarArgumentos(argumentos) {
 /** Retorna somente consumidores que usam alguma skill impactada. */
 export function selecionarConsumidoresImpactados(cadastroConsumidores, planoImpacto) {
   const skillsImpactadas = new Set(planoImpacto.skillsImpactadas || []);
-  return (cadastroConsumidores.consumers || []).filter((consumidor) =>
-    consumidor.skills.some((skill) => skillsImpactadas.has(skill)),
+  const consumidoresImpactados = new Set(planoImpacto.consumidoresImpactados || []);
+  return (cadastroConsumidores.consumers || []).filter(
+    (consumidor) =>
+      consumidoresImpactados.has(consumidor.projectPath) ||
+      consumidor.skills.some((skill) => skillsImpactadas.has(skill)),
   );
 }
 

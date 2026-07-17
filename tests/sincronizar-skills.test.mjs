@@ -13,6 +13,7 @@ import processo from "node:process";
 import teste from "node:test";
 import {
   calcularHashDiretorio,
+  calcularConsumidoresAlterados,
   calcularImpactoDosCaminhos,
   carregarCatalogo,
   raizRepositorio,
@@ -159,6 +160,27 @@ teste("propaga impacto pelas dependências e ignora documentação", async () =>
     skillsAlteradas: [],
     skillsImpactadas: [],
   });
+});
+
+teste("identifica somente consumidores novos ou modificados", () => {
+  const anterior = {
+    consumers: [
+      { projectPath: "grupo/crm", defaultBranch: "master", skills: ["qa-api"] },
+      { projectPath: "grupo/frontend", defaultBranch: "main", skills: ["qa-frontend"] },
+    ],
+  };
+  const atual = {
+    consumers: [
+      { projectPath: "grupo/crm", defaultBranch: "develop", skills: ["qa-api"] },
+      { projectPath: "grupo/frontend", defaultBranch: "main", skills: ["qa-frontend"] },
+      { projectPath: "grupo/novo", defaultBranch: "develop", skills: ["qa-api"] },
+    ],
+  };
+
+  verificar.deepEqual(calcularConsumidoresAlterados(anterior, atual), [
+    "grupo/crm",
+    "grupo/novo",
+  ]);
 });
 
 teste("todos os scripts mjs possuem sintaxe válida", async () => {
