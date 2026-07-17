@@ -1,0 +1,74 @@
+{
+  "profileVersion": "1.0.0",
+  "kind": "qa-api-fuzz-profile",
+  "api": "catalog-read-only",
+  "review": { "status": "draft" },
+  "source": {
+    "type": "ai-discovery",
+    "inputs": [{ "type": "backend", "path": "backend://src/catalog/controller.js" }]
+  },
+  "target": {
+    "environment": "local",
+    "baseUrlEnv": "QA_FUZZ_BASE_URL",
+    "baseUrl": "http://localhost:3100",
+    "allowedModes": ["smoke"]
+  },
+  "defaults": {
+    "contentType": "application/json",
+    "headers": {},
+    "leakagePatterns": ["stackTrace", "SQLException"],
+    "redactionPatterns": ["authorization", "cookie", "token", "secret", "password"]
+  },
+  "operations": [
+    {
+      "id": "get-catalog-item",
+      "method": "GET",
+      "path": "/catalog/{id}",
+      "confidence": "confirmed",
+      "evidence": [
+        {
+          "type": "backend",
+          "ref": "backend://src/catalog/controller.js#getById",
+          "claim": "GET /catalog/{id}",
+          "confidence": "confirmed"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "header": "Authorization",
+        "valueFromEnv": "QA_FUZZ_AUTH_HEADER",
+        "evidence": []
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "integer", "minimum": 1 },
+          "example": 1,
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "type": "backend",
+              "ref": "backend://src/catalog/controller.js#getById",
+              "claim": "id inteiro positivo",
+              "confidence": "confirmed"
+            }
+          ]
+        }
+      ],
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "schema": {
+            "type": "object",
+            "required": ["id"],
+            "properties": { "id": { "type": "integer" } }
+          }
+        }
+      },
+      "effects": { "kind": "none" }
+    }
+  ],
+  "workflows": []
+}

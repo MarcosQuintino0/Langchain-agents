@@ -1,0 +1,4 @@
+interface:
+  display_name: "QA API Fuzz"
+  short_description: "Fuzzing stateful por profile criado com ou sem OpenAPI."
+  default_prompt: "Descubra o contrato com qa-api/Graphify/backend quando necessario, monte um Fuzz Profile 1.0 rastreavel e execute smoke com cleanup seguro."

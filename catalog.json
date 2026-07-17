@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "skills": {
+    "graphify": {
+      "path": "skills/graphify",
+      "dependencies": []
+    },
+    "qa-api": {
+      "path": "skills/qa-api",
+      "dependencies": ["graphify"]
+    },
+    "qa-api-fuzz": {
+      "path": "skills/qa-api-fuzz",
+      "dependencies": ["qa-api"]
+    }
+  }
+}

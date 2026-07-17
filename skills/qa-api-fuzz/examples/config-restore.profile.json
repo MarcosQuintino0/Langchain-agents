@@ -1,0 +1,105 @@
+{
+  "profileVersion": "1.0.0",
+  "kind": "qa-api-fuzz-profile",
+  "api": "config-example",
+  "review": { "status": "approved", "reviewedBy": "qa", "reviewedAt": "2026-01-15T10:30:00.000Z" },
+  "source": {
+    "type": "ai-discovery",
+    "inputs": [{ "type": "backend", "path": "backend://src/config/controller.js" }]
+  },
+  "target": {
+    "environment": "local",
+    "baseUrlEnv": "QA_FUZZ_BASE_URL",
+    "baseUrl": "http://localhost:3100",
+    "allowedModes": ["smoke", "full", "stateful"]
+  },
+  "defaults": {
+    "contentType": "application/json",
+    "headers": {},
+    "leakagePatterns": ["stackTrace"],
+    "redactionPatterns": ["authorization", "cookie", "token", "secret", "password"]
+  },
+  "operations": [
+    {
+      "id": "read-config",
+      "method": "GET",
+      "path": "/config",
+      "confidence": "confirmed",
+      "evidence": [
+        {
+          "type": "backend",
+          "ref": "backend://src/config/controller.js#read",
+          "claim": "Consultar configuracao",
+          "confidence": "confirmed"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "header": "Authorization",
+        "valueFromEnv": "QA_FUZZ_AUTH_HEADER",
+        "evidence": []
+      },
+      "parameters": [],
+      "responses": {
+        "200": {
+          "contentType": "application/json",
+          "schema": {
+            "type": "object",
+            "required": ["enabled"],
+            "properties": { "enabled": { "type": "boolean" } }
+          }
+        }
+      },
+      "effects": { "kind": "none" }
+    },
+    {
+      "id": "update-config",
+      "method": "PUT",
+      "path": "/config",
+      "confidence": "confirmed",
+      "evidence": [
+        {
+          "type": "backend",
+          "ref": "backend://src/config/controller.js#update",
+          "claim": "Atualizar configuracao",
+          "confidence": "confirmed"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "header": "Authorization",
+        "valueFromEnv": "QA_FUZZ_AUTH_HEADER",
+        "evidence": []
+      },
+      "parameters": [],
+      "request": {
+        "contentType": "application/json",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled"],
+          "properties": { "enabled": { "type": "boolean", "x-confidence": "confirmed" } }
+        },
+        "examples": [{ "enabled": true }]
+      },
+      "responses": { "200": { "contentType": "application/json", "schema": { "type": "object" } } },
+      "effects": { "kind": "update" }
+    }
+  ],
+  "workflows": [
+    {
+      "id": "config-restoration",
+      "steps": [
+        { "id": "snapshot", "operationId": "read-config" },
+        { "id": "change", "operationId": "update-config" }
+      ],
+      "finally": [
+        {
+          "id": "restore",
+          "operationId": "update-config",
+          "bindings": { "body.enabled": "$steps.snapshot.response.body#/enabled" }
+        }
+      ]
+    }
+  ]
+}

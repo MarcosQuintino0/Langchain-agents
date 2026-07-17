@@ -1,0 +1,206 @@
+{
+  "profileVersion": "1.0.0",
+  "kind": "qa-api-fuzz-profile",
+  "api": "users-example",
+  "review": { "status": "approved", "reviewedBy": "qa", "reviewedAt": "2026-01-15T10:30:00.000Z" },
+  "source": {
+    "type": "openapi",
+    "inputs": [{ "type": "openapi", "path": "openapi/users.yaml", "version": "3.0.3" }]
+  },
+  "target": {
+    "environment": "local",
+    "baseUrlEnv": "QA_FUZZ_BASE_URL",
+    "baseUrl": "http://localhost:3100",
+    "allowedModes": ["smoke", "full", "stateful"]
+  },
+  "defaults": {
+    "contentType": "application/json",
+    "headers": {},
+    "leakagePatterns": ["stackTrace", "SQLException", "EntityNotFoundException"],
+    "redactionPatterns": ["authorization", "cookie", "token", "secret", "password"]
+  },
+  "operations": [
+    {
+      "id": "create-user",
+      "method": "POST",
+      "path": "/users",
+      "confidence": "confirmed",
+      "evidence": [
+        {
+          "type": "openapi",
+          "ref": "openapi/users.yaml#POST /users",
+          "claim": "Criar usuario",
+          "confidence": "confirmed"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "header": "Authorization",
+        "valueFromEnv": "QA_FUZZ_AUTH_HEADER",
+        "evidence": []
+      },
+      "parameters": [],
+      "request": {
+        "contentType": "application/json",
+        "schema": {
+          "type": "object",
+          "x-confidence": "confirmed",
+          "additionalProperties": false,
+          "required": ["name"],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "x-confidence": "confirmed"
+            }
+          }
+        },
+        "examples": [{ "name": "QA Fuzz" }]
+      },
+      "responses": {
+        "201": {
+          "contentType": "application/json",
+          "schema": {
+            "type": "object",
+            "required": ["id"],
+            "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+          }
+        }
+      },
+      "effects": {
+        "kind": "create",
+        "resource": { "extract": { "id": { "from": "body", "pointer": "/id" } } },
+        "cleanup": {
+          "operationId": "delete-user",
+          "bindings": { "id": "$resource.id" },
+          "verify": { "operationId": "get-user", "expectedStatuses": [404] }
+        }
+      }
+    },
+    {
+      "id": "get-user",
+      "method": "GET",
+      "path": "/users/{id}",
+      "confidence": "confirmed",
+      "evidence": [
+        {
+          "type": "openapi",
+          "ref": "openapi/users.yaml#GET /users/{id}",
+          "claim": "Consultar usuario",
+          "confidence": "confirmed"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "header": "Authorization",
+        "valueFromEnv": "QA_FUZZ_AUTH_HEADER",
+        "evidence": []
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "integer" },
+          "example": 1,
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "type": "openapi",
+              "ref": "openapi/users.yaml#GET /users/{id}",
+              "claim": "Path id",
+              "confidence": "confirmed"
+            }
+          ]
+        }
+      ],
+      "responses": {
+        "200": { "contentType": "application/json", "schema": { "type": "object" } },
+        "404": { "contentType": "application/json", "schema": { "type": "object" } }
+      },
+      "effects": { "kind": "none" }
+    },
+    {
+      "id": "delete-user",
+      "method": "DELETE",
+      "path": "/users/{id}",
+      "confidence": "confirmed",
+      "evidence": [
+        {
+          "type": "openapi",
+          "ref": "openapi/users.yaml#DELETE /users/{id}",
+          "claim": "Excluir usuario",
+          "confidence": "confirmed"
+        }
+      ],
+      "auth": {
+        "required": false,
+        "header": "Authorization",
+        "valueFromEnv": "QA_FUZZ_AUTH_HEADER",
+        "evidence": []
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": { "type": "integer" },
+          "example": 1,
+          "confidence": "confirmed",
+          "evidence": [
+            {
+              "type": "openapi",
+              "ref": "openapi/users.yaml#DELETE /users/{id}",
+              "claim": "Path id",
+              "confidence": "confirmed"
+            }
+          ]
+        }
+      ],
+      "responses": {
+        "204": {},
+        "404": { "contentType": "application/json", "schema": { "type": "object" } }
+      },
+      "effects": { "kind": "delete" },
+      "execution": { "strategy": "workflow-only" }
+    }
+  ],
+  "workflows": [
+    {
+      "id": "user-lifecycle",
+      "modes": ["smoke", "full", "stateful"],
+      "steps": [
+        { "id": "create", "operationId": "create-user" },
+        {
+          "id": "read",
+          "operationId": "get-user",
+          "bindings": { "params.path.id": "$steps.create.response.body#/id" }
+        },
+        {
+          "id": "delete",
+          "operationId": "delete-user",
+          "expectedStatuses": [204],
+          "bindings": { "params.path.id": "$steps.create.response.body#/id" }
+        },
+        {
+          "id": "delete-again",
+          "operationId": "delete-user",
+          "expectation": "reject",
+          "expectedStatuses": [404],
+          "continueAfterExpectedRejection": true,
+          "fuzz": false,
+          "bindings": { "params.path.id": "$steps.create.response.body#/id" }
+        },
+        {
+          "id": "confirm-deleted",
+          "operationId": "get-user",
+          "expectation": "reject",
+          "expectedStatuses": [404],
+          "fuzz": false,
+          "bindings": { "params.path.id": "$steps.create.response.body#/id" }
+        }
+      ]
+    }
+  ]
+}

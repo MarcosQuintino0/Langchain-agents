@@ -1,0 +1,578 @@
+#!/usr/bin/env node
+
+/**
+ * Sincronizador do catálogo central de skills.
+ *
+ * Responsabilidades deste arquivo:
+ * 1. validar o catálogo, os consumidores e os arquivos SKILL.md;
+ * 2. resolver automaticamente as dependências entre skills;
+ * 3. copiar somente as skills necessárias para um projeto consumidor;
+ * 4. gerar e verificar hashes para detectar alterações manuais;
+ * 5. calcular quais skills foram impactadas entre duas referências Git.
+ *
+ * As propriedades em inglês presentes nos arquivos JSON, como `schemaVersion`,
+ * `requestedSkills` e `installed`, fazem parte do formato desses arquivos.
+ * Os nomes internos do código e os comandos usados pelo time ficam em português.
+ *
+ * No uso normal, prefira os comandos npm documentados no README.
+ */
+
+import { createHash as criarHash } from "node:crypto";
+import { spawnSync as executarProcessoSincrono } from "node:child_process";
+import sistemaArquivos from "node:fs/promises";
+import caminho from "node:path";
+import processo from "node:process";
+import {
+  fileURLToPath as urlParaCaminhoArquivo,
+  pathToFileURL as caminhoArquivoParaUrl,
+} from "node:url";
+
+const arquivoDoSincronizador = urlParaCaminhoArquivo(import.meta.url);
+export const raizRepositorio = caminho.resolve(caminho.dirname(arquivoDoSincronizador), "..");
+
+function falhar(mensagem) {
+  throw new Error(mensagem);
+}
+
+async function lerJson(caminhoArquivo) {
+  try {
+    return JSON.parse(await sistemaArquivos.readFile(caminhoArquivo, "utf8"));
+  } catch (erro) {
+    falhar(`Não foi possível ler JSON em ${caminhoArquivo}: ${erro.message}`);
+  }
+}
+
+async function existe(caminhoArquivo) {
+  try {
+    await sistemaArquivos.access(caminhoArquivo);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Resolve um caminho e impede que entradas como `../` escapem da pasta permitida.
+ * Essa proteção evita que um catálogo adulterado leia ou apague arquivos externos.
+ */
+function resolverCaminhoSeguro(raizPermitida, caminhoInformado, descricao) {
+  const raizResolvida = caminho.resolve(raizPermitida);
+  const caminhoResolvido = caminho.resolve(raizPermitida, caminhoInformado);
+  const caminhoRelativo = caminho.relative(raizResolvida, caminhoResolvido);
+
+  if (caminhoRelativo.startsWith("..") || caminho.isAbsolute(caminhoRelativo)) {
+    falhar(`${descricao} aponta para fora do diretório permitido: ${caminhoInformado}`);
+  }
+  return caminhoResolvido;
+}
+
+function interpretarArgumentos(argumentos) {
+  const [comando = "ajuda", ...restante] = argumentos;
+  const opcoes = {};
+
+  for (let indice = 0; indice < restante.length; indice += 1) {
+    const argumento = restante[indice];
+    if (!argumento.startsWith("--")) falhar(`Argumento inesperado: ${argumento}`);
+
+    const nomeOpcao = argumento.slice(2);
+    const proximoArgumento = restante[indice + 1];
+    if (proximoArgumento === undefined || proximoArgumento.startsWith("--")) {
+      opcoes[nomeOpcao] = true;
+    } else {
+      opcoes[nomeOpcao] = proximoArgumento;
+      indice += 1;
+    }
+  }
+  return { comando, opcoes };
+}
+
+function validarNome(nome, descricao) {
+  if (!/^[a-z0-9-]{1,63}$/.test(nome)) falhar(`${descricao} inválido: ${nome}`);
+}
+
+/**
+ * Lê apenas os campos simples do cabeçalho YAML de um SKILL.md.
+ * Não usamos um parser YAML completo porque a validação precisa somente de
+ * `name` e `description`.
+ */
+function lerCabecalhoDaSkill(conteudo, caminhoArquivo) {
+  const correspondencia = conteudo.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+  if (!correspondencia) falhar(`Frontmatter ausente ou inválido: ${caminhoArquivo}`);
+
+  const campos = {};
+  for (const linha of correspondencia[1].split(/\r?\n/)) {
+    const separador = linha.indexOf(":");
+    if (separador < 1) continue;
+    campos[linha.slice(0, separador).trim()] = linha.slice(separador + 1).trim();
+  }
+
+  if (!campos.name) falhar(`Campo name ausente: ${caminhoArquivo}`);
+  if (!campos.description) falhar(`Campo description ausente: ${caminhoArquivo}`);
+  return campos;
+}
+
+/** Carrega o catalog.json da raiz informada. */
+export async function carregarCatalogo(raiz = raizRepositorio) {
+  return lerJson(caminho.join(raiz, "catalog.json"));
+}
+
+/**
+ * Resolve as skills solicitadas e suas dependências.
+ *
+ * A busca em profundidade garante que cada dependência apareça antes da skill
+ * que depende dela. Os conjuntos também permitem detectar ciclos no catálogo.
+ */
+export function resolverSkills(catalogo, skillsSolicitadas) {
+  if (!Array.isArray(skillsSolicitadas) || skillsSolicitadas.length === 0) {
+    falhar("requestedSkills deve conter pelo menos uma skill.");
+  }
+
+  const skillsResolvidas = [];
+  const skillsEmVisita = new Set();
+  const skillsVisitadas = new Set();
+
+  function visitar(nome) {
+    validarNome(nome, "Nome de skill");
+    const cadastro = catalogo.skills?.[nome];
+    if (!cadastro) falhar(`Skill não encontrada no catálogo: ${nome}`);
+    if (skillsEmVisita.has(nome)) falhar(`Ciclo de dependências detectado em ${nome}.`);
+    if (skillsVisitadas.has(nome)) return;
+
+    skillsEmVisita.add(nome);
+    for (const dependencia of cadastro.dependencies || []) visitar(dependencia);
+    skillsEmVisita.delete(nome);
+    skillsVisitadas.add(nome);
+    skillsResolvidas.push(nome);
+  }
+
+  for (const nome of skillsSolicitadas) visitar(nome);
+  return skillsResolvidas;
+}
+
+/**
+ * Valida todos os arquivos que formam o catálogo central.
+ * Também percorre as skills para rejeitar links simbólicos e dependências cíclicas.
+ */
+export async function validarRepositorio(raiz = raizRepositorio) {
+  const catalogo = await carregarCatalogo(raiz);
+  if (catalogo.schemaVersion !== 1) falhar("catalog.json deve usar schemaVersion 1.");
+  if (!catalogo.skills || typeof catalogo.skills !== "object") {
+    falhar("catalog.json não contém skills.");
+  }
+
+  for (const [nome, cadastro] of Object.entries(catalogo.skills)) {
+    validarNome(nome, "Nome de skill no catálogo");
+    if (!cadastro || typeof cadastro.path !== "string" || cadastro.path.length === 0) {
+      falhar(`Path inválido em ${nome}.`);
+    }
+    if (!Array.isArray(cadastro.dependencies)) falhar(`dependencies inválido em ${nome}.`);
+
+    const diretorioSkill = resolverCaminhoSeguro(raiz, cadastro.path, `Path da skill ${nome}`);
+    const informacoes = await sistemaArquivos.stat(diretorioSkill).catch(() => null);
+    if (!informacoes?.isDirectory()) {
+      falhar(`Diretório da skill não encontrado: ${cadastro.path}`);
+    }
+
+    const arquivoSkill = caminho.join(diretorioSkill, "SKILL.md");
+    const cabecalho = lerCabecalhoDaSkill(
+      await sistemaArquivos.readFile(arquivoSkill, "utf8"),
+      arquivoSkill,
+    );
+    if (cabecalho.name !== nome) {
+      falhar(`Nome ${cabecalho.name} em ${arquivoSkill} difere do catálogo ${nome}.`);
+    }
+
+    // O cálculo do hash percorre todos os arquivos e rejeita links simbólicos.
+    await calcularHashDiretorio(diretorioSkill);
+  }
+
+  // Resolver cada skill isoladamente valida dependências ausentes e ciclos.
+  for (const nome of Object.keys(catalogo.skills)) resolverSkills(catalogo, [nome]);
+
+  const cadastroConsumidores = await lerJson(caminho.join(raiz, "consumers.json"));
+  if (
+    cadastroConsumidores.schemaVersion !== 1 ||
+    !Array.isArray(cadastroConsumidores.consumers)
+  ) {
+    falhar("consumers.json inválido.");
+  }
+
+  for (const consumidor of cadastroConsumidores.consumers) {
+    if (!consumidor.projectPath || !consumidor.defaultBranch || !consumidor.configPath) {
+      falhar("Consumidor deve declarar projectPath, defaultBranch e configPath.");
+    }
+    if (caminho.isAbsolute(consumidor.configPath) || consumidor.configPath.includes("..")) {
+      falhar(`configPath inseguro em ${consumidor.projectPath}.`);
+    }
+  }
+
+  return {
+    skills: Object.keys(catalogo.skills).sort(),
+    consumidores: cadastroConsumidores.consumers.length,
+  };
+}
+
+async function listarArquivos(raiz) {
+  const arquivos = [];
+
+  async function percorrer(diretorioAtual) {
+    const itens = await sistemaArquivos.readdir(diretorioAtual, { withFileTypes: true });
+    itens.sort((esquerda, direita) => esquerda.name.localeCompare(direita.name));
+
+    for (const item of itens) {
+      const caminhoAbsoluto = caminho.join(diretorioAtual, item.name);
+      if (item.isSymbolicLink()) {
+        falhar(`Links simbólicos não são permitidos em skills: ${caminhoAbsoluto}`);
+      }
+      if (item.isDirectory()) await percorrer(caminhoAbsoluto);
+      if (item.isFile()) arquivos.push(caminhoAbsoluto);
+    }
+  }
+
+  await percorrer(raiz);
+  return arquivos;
+}
+
+/**
+ * Gera um hash determinístico de todos os nomes e conteúdos de uma pasta.
+ * Ordenar os caminhos garante o mesmo resultado no Windows e no Linux.
+ */
+export async function calcularHashDiretorio(raiz) {
+  const hash = criarHash("sha256");
+  const arquivos = await listarArquivos(raiz);
+
+  for (const arquivo of arquivos) {
+    const caminhoRelativo = caminho.relative(raiz, arquivo).replaceAll("\\", "/");
+    hash.update(caminhoRelativo);
+    hash.update("\0");
+    hash.update(await sistemaArquivos.readFile(arquivo));
+    hash.update("\0");
+  }
+
+  return { sha256: hash.digest("hex"), quantidadeArquivos: arquivos.length };
+}
+
+async function escreverJson(caminhoArquivo, valor) {
+  await sistemaArquivos.mkdir(caminho.dirname(caminhoArquivo), { recursive: true });
+  await sistemaArquivos.writeFile(
+    caminhoArquivo,
+    `${JSON.stringify(valor, null, 2)}\n`,
+    "utf8",
+  );
+}
+
+/**
+ * No Windows, antivírus e indexadores podem bloquear uma pasta por alguns
+ * milissegundos. Repetimos somente os erros temporários conhecidos.
+ */
+async function renomearComNovaTentativa(origem, destino) {
+  const codigosTemporarios = new Set(["EACCES", "EBUSY", "EPERM"]);
+
+  for (let tentativa = 0; ; tentativa += 1) {
+    try {
+      await sistemaArquivos.rename(origem, destino);
+      return;
+    } catch (erro) {
+      if (!codigosTemporarios.has(erro.code) || tentativa >= 5) throw erro;
+      await new Promise((concluir) => setTimeout(concluir, 25 * 2 ** tentativa));
+    }
+  }
+}
+
+/**
+ * Sincroniza as skills solicitadas com a pasta `.agents/skills` de um consumidor.
+ *
+ * A cópia é preparada primeiro em uma pasta temporária. Somente skills presentes
+ * no lock anterior são removidas; pastas locais não gerenciadas são preservadas.
+ */
+export async function sincronizarSkills({
+  caminhoConfiguracao,
+  raizProjeto,
+  versao = "local",
+  commit = "local",
+  raiz = raizRepositorio,
+}) {
+  if (!caminhoConfiguracao || !raizProjeto) {
+    falhar("A sincronização exige o arquivo de configuração e o projeto de destino.");
+  }
+
+  const catalogo = await carregarCatalogo(raiz);
+  const configuracao = await lerJson(caminho.resolve(caminhoConfiguracao));
+  if (configuracao.schemaVersion !== 1) {
+    falhar("skills.config.json deve usar schemaVersion 1.");
+  }
+
+  const skillsResolvidas = resolverSkills(catalogo, configuracao.requestedSkills);
+  const diretorioAgents = caminho.join(caminho.resolve(raizProjeto), ".agents");
+  const diretorioSkills = caminho.join(diretorioAgents, "skills");
+  const caminhoLock = caminho.join(diretorioAgents, "skills.lock.json");
+  const lockAnterior = (await existe(caminhoLock)) ? await lerJson(caminhoLock) : null;
+  const skillsGerenciadasAnteriormente = new Set(
+    (lockAnterior?.installed || []).map((item) => item.name),
+  );
+
+  for (const nome of skillsGerenciadasAnteriormente) {
+    validarNome(nome, "Nome de skill no lock anterior");
+  }
+
+  const diretorioTemporario = caminho.join(
+    diretorioAgents,
+    `.skills-sync-tmp-${processo.pid}-${Date.now()}`,
+  );
+  await sistemaArquivos.rm(diretorioTemporario, { recursive: true, force: true });
+  await sistemaArquivos.mkdir(diretorioTemporario, { recursive: true });
+
+  try {
+    // Prepara todas as novas cópias antes de alterar a pasta definitiva.
+    for (const nome of skillsResolvidas) {
+      const origem = resolverCaminhoSeguro(
+        raiz,
+        catalogo.skills[nome].path,
+        `Path da skill ${nome}`,
+      );
+      await sistemaArquivos.cp(origem, caminho.join(diretorioTemporario, nome), {
+        recursive: true,
+        errorOnExist: true,
+      });
+    }
+
+    await sistemaArquivos.mkdir(diretorioSkills, { recursive: true });
+
+    // Remove apenas skills que o próprio sincronizador gerenciava anteriormente.
+    for (const nome of skillsGerenciadasAnteriormente) {
+      if (!skillsResolvidas.includes(nome)) {
+        await sistemaArquivos.rm(caminho.join(diretorioSkills, nome), {
+          recursive: true,
+          force: true,
+        });
+      }
+    }
+
+    for (const nome of skillsResolvidas) {
+      const destino = caminho.join(diretorioSkills, nome);
+      await sistemaArquivos.rm(destino, { recursive: true, force: true });
+      await renomearComNovaTentativa(caminho.join(diretorioTemporario, nome), destino);
+    }
+  } finally {
+    await sistemaArquivos.rm(diretorioTemporario, { recursive: true, force: true });
+  }
+
+  // O lock registra exatamente o que foi instalado para permitir auditoria posterior.
+  const skillsDiretas = new Set(configuracao.requestedSkills);
+  const skillsInstaladas = [];
+  for (const nome of skillsResolvidas) {
+    const resumoHash = await calcularHashDiretorio(caminho.join(diretorioSkills, nome));
+    skillsInstaladas.push({
+      name: nome,
+      direct: skillsDiretas.has(nome),
+      sha256: resumoHash.sha256,
+      files: resumoHash.quantidadeArquivos,
+    });
+  }
+
+  const lock = {
+    schemaVersion: 1,
+    catalogProject: configuracao.catalogProject || null,
+    resolvedRelease: versao,
+    resolvedCommit: commit,
+    installed: skillsInstaladas,
+  };
+  await escreverJson(caminhoLock, lock);
+  return lock;
+}
+
+/**
+ * Compara a configuração, o lock e os arquivos instalados.
+ * Qualquer diferença indica que a cópia deve ser sincronizada novamente.
+ */
+export async function verificarSincronizacao({
+  caminhoConfiguracao,
+  raizProjeto,
+  raiz = raizRepositorio,
+}) {
+  if (!caminhoConfiguracao || !raizProjeto) {
+    falhar("A verificação exige o arquivo de configuração e o projeto de destino.");
+  }
+
+  const configuracao = await lerJson(caminho.resolve(caminhoConfiguracao));
+  const catalogo = await carregarCatalogo(raiz);
+  const skillsEsperadas = resolverSkills(catalogo, configuracao.requestedSkills);
+  const caminhoLock = caminho.join(
+    caminho.resolve(raizProjeto),
+    ".agents",
+    "skills.lock.json",
+  );
+  const lock = await lerJson(caminhoLock);
+  const nomesInstalados = (lock.installed || []).map((item) => item.name);
+
+  for (const nome of nomesInstalados) validarNome(nome, "Nome de skill no lock");
+  if (JSON.stringify(nomesInstalados) !== JSON.stringify(skillsEsperadas)) {
+    falhar(`Skills instaladas diferem do esperado: ${nomesInstalados.join(", ")}.`);
+  }
+
+  for (const item of lock.installed) {
+    const diretorioSkill = caminho.join(
+      caminho.resolve(raizProjeto),
+      ".agents",
+      "skills",
+      item.name,
+    );
+    const hashAtual = await calcularHashDiretorio(diretorioSkill);
+    if (hashAtual.sha256 !== item.sha256 || hashAtual.quantidadeArquivos !== item.files) {
+      falhar(`Skill ${item.name} foi alterada fora da sincronização.`);
+    }
+  }
+
+  return lock;
+}
+
+/**
+ * Propaga o impacto no sentido inverso das dependências.
+ * Exemplo: se graphify mudou, qa-api e qa-api-fuzz também são impactadas.
+ */
+function calcularDependentes(catalogo, skillsAlteradas) {
+  const skillsImpactadas = new Set(skillsAlteradas);
+  let encontrouNovoImpacto = true;
+
+  while (encontrouNovoImpacto) {
+    encontrouNovoImpacto = false;
+    for (const [nome, cadastro] of Object.entries(catalogo.skills)) {
+      const dependeDeSkillImpactada = cadastro.dependencies.some((dependencia) =>
+        skillsImpactadas.has(dependencia),
+      );
+      if (!skillsImpactadas.has(nome) && dependeDeSkillImpactada) {
+        skillsImpactadas.add(nome);
+        encontrouNovoImpacto = true;
+      }
+    }
+  }
+
+  return [...skillsImpactadas].sort();
+}
+
+/** Calcula o impacto a partir dos caminhos modificados no repositório. */
+export function calcularImpactoDosCaminhos(catalogo, caminhosAlterados) {
+  const skillsAlteradasDiretamente = new Set();
+  let afetaTodas = false;
+
+  for (const caminhoOriginal of caminhosAlterados) {
+    const caminhoNormalizado = caminhoOriginal.replaceAll("\\", "/");
+    const correspondencia = caminhoNormalizado.match(/^skills\/([^/]+)\//);
+    if (correspondencia && catalogo.skills[correspondencia[1]]) {
+      skillsAlteradasDiretamente.add(correspondencia[1]);
+    }
+
+    // Mudar o catálogo ou o sincronizador pode alterar o resultado de qualquer skill.
+    if (
+      caminhoNormalizado === "catalog.json" ||
+      caminhoNormalizado.startsWith("scripts/sincronizar-skills.mjs")
+    ) {
+      afetaTodas = true;
+    }
+  }
+
+  const skillsAlteradas = afetaTodas
+    ? Object.keys(catalogo.skills).sort()
+    : [...skillsAlteradasDiretamente].sort();
+
+  return {
+    afetaTodas,
+    skillsAlteradas,
+    skillsImpactadas: calcularDependentes(catalogo, skillsAlteradas),
+  };
+}
+
+function listarArquivosAlteradosNoGit(raiz, referenciaInicial, referenciaFinal) {
+  if (!referenciaInicial) return [];
+
+  const resultado = executarProcessoSincrono(
+    "git",
+    ["diff", "--name-only", `${referenciaInicial}..${referenciaFinal}`],
+    { cwd: raiz, encoding: "utf8" },
+  );
+  if (resultado.status !== 0) {
+    falhar(`git diff falhou: ${String(resultado.stderr || resultado.stdout).trim()}`);
+  }
+  return String(resultado.stdout || "")
+    .split(/\r?\n/)
+    .filter(Boolean);
+}
+
+function exibirAjuda() {
+  console.log(`Uso:
+  node scripts/sincronizar-skills.mjs validar
+  node scripts/sincronizar-skills.mjs sincronizar --config <arquivo> --projeto <repo> [--versao <tag>] [--commit <sha>]
+  node scripts/sincronizar-skills.mjs verificar --config <arquivo> --projeto <repo>
+  node scripts/sincronizar-skills.mjs impacto [--de <tag>] [--ate <ref>] [--saida <arquivo>]`);
+}
+
+/** Ponto de entrada dos quatro comandos expostos pelo sincronizador. */
+async function executar() {
+  const { comando, opcoes } = interpretarArgumentos(processo.argv.slice(2));
+
+  if (comando === "validar") {
+    const resultado = await validarRepositorio();
+    console.log(
+      `Catálogo válido: ${resultado.skills.length} skills e ${resultado.consumidores} consumidor(es).`,
+    );
+    return;
+  }
+
+  if (comando === "sincronizar") {
+    const lock = await sincronizarSkills({
+      caminhoConfiguracao: opcoes.config,
+      raizProjeto: opcoes.projeto,
+      versao: opcoes.versao || "local",
+      commit: opcoes.commit || "local",
+    });
+    console.log(`Skills sincronizadas: ${lock.installed.map((item) => item.name).join(", ")}.`);
+    return;
+  }
+
+  if (comando === "verificar") {
+    const lock = await verificarSincronizacao({
+      caminhoConfiguracao: opcoes.config,
+      raizProjeto: opcoes.projeto,
+    });
+    console.log(`Sincronização válida: ${lock.installed.map((item) => item.name).join(", ")}.`);
+    return;
+  }
+
+  if (comando === "impacto") {
+    const catalogo = await carregarCatalogo();
+    const referenciaFinal = opcoes.ate || "HEAD";
+    const caminhosAlterados = opcoes.de
+      ? listarArquivosAlteradosNoGit(raizRepositorio, opcoes.de, referenciaFinal)
+      : [];
+    const impacto = opcoes.de
+      ? calcularImpactoDosCaminhos(catalogo, caminhosAlterados)
+      : {
+          afetaTodas: true,
+          skillsAlteradas: Object.keys(catalogo.skills).sort(),
+          skillsImpactadas: Object.keys(catalogo.skills).sort(),
+        };
+    const saida = {
+      de: opcoes.de || null,
+      ate: referenciaFinal,
+      arquivosAlterados: caminhosAlterados,
+      ...impacto,
+    };
+
+    if (opcoes.saida) await escreverJson(caminho.resolve(opcoes.saida), saida);
+    console.log(JSON.stringify(saida, null, 2));
+    return;
+  }
+
+  exibirAjuda();
+}
+
+// Evita executar a CLI quando este arquivo é importado pelos testes.
+const arquivoInvocado = processo.argv[1]
+  ? caminhoArquivoParaUrl(caminho.resolve(processo.argv[1])).href
+  : null;
+if (arquivoInvocado === import.meta.url) {
+  executar().catch((erro) => {
+    console.error(erro.message);
+    processo.exitCode = 1;
+  });
+}

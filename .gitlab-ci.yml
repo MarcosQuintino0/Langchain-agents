@@ -1,0 +1,28 @@
+image: node:22-bookworm
+
+stages:
+  - validar
+  - impacto
+
+default:
+  before_script:
+    - npm ci --no-audit --no-fund
+
+validar-skills:
+  stage: validar
+  script:
+    - npm run validar
+    - npm test
+
+calcular-impacto:
+  stage: impacto
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+  script:
+    - git fetch --tags --force --prune --unshallow || git fetch --tags --force --prune
+    - npm run calcular-impacto -- --de "$(git describe --tags --abbrev=0 "${CI_COMMIT_TAG}^" 2>/dev/null || true)" --ate "$CI_COMMIT_TAG"
+  artifacts:
+    when: always
+    paths:
+      - plano-impacto.json
+    expire_in: 30 days
