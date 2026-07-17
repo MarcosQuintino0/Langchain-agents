@@ -19,7 +19,7 @@ não abre Merge Request.
 | `validar` | `validarRepositorio` | Confere catálogo, consumidores, dependências e arquivos das skills. |
 | `sincronizar` | `sincronizarSkills` | Copia as skills necessárias e grava `skills.lock.json`. |
 | `verificar` | `verificarSincronizacao` | Compara o cadastro central, o lock e os hashes instalados. |
-| `impacto` | `calcularImpactoDosCaminhos` | Descobre quais skills foram afetadas por arquivos modificados. |
+| `impacto` | `calcularImpactoDosCaminhos` | Descobre quais skills e consumidores foram afetados por arquivos modificados. |
 
 ## Fluxo da sincronização
 

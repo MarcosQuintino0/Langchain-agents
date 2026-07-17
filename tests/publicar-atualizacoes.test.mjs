@@ -39,6 +39,17 @@ teste("seleciona somente consumidores de skills impactadas", () => {
   );
 });
 
+teste("seleciona consumidor cuja configuração foi modificada", () => {
+  const selecionados = selecionarConsumidoresImpactados(cadastro, {
+    skillsImpactadas: [],
+    consumidoresImpactados: ["grupo/frontend-automation"],
+  });
+  verificar.deepEqual(
+    selecionados.map((item) => item.projectPath),
+    ["grupo/frontend-automation"],
+  );
+});
+
 teste("gera branch determinística para uma release SemVer", () => {
   verificar.equal(gerarNomeBranch("v2.3.4"), "automation/qa-skills-v2.3.4");
   verificar.throws(() => gerarNomeBranch("latest"), /Versão inválida/);

@@ -12,13 +12,15 @@ Para cada release SemVer:
 
 1. lê `plano-impacto.json`;
 2. consulta `consumers.json`;
-3. seleciona somente projetos que usam uma skill impactada;
+3. seleciona projetos que usam uma skill impactada ou tiveram seu cadastro modificado;
 4. cria uma branch `automation/qa-skills-<versão>` no consumidor;
 5. sincroniza `.agents/skills` e `skills.lock.json`;
 6. cria um commit;
-7. abre um Merge Request para a branch padrão.
+7. abre um Merge Request para a `defaultBranch` configurada no consumidor.
 
-O publicador nunca envia commits diretamente para `master` ou `main` e nunca faz merge automático.
+O publicador nunca envia commits diretamente para a branch de destino e nunca faz merge automático.
+Por exemplo, no CRM ele cria a branch automática a partir de `develop` e abre o Merge Request para
+`develop`.
 
 ## Opção recomendada: service account
 
@@ -52,11 +54,11 @@ Na página da service account:
 2. selecione **Add new token**;
 3. use o nome `qa-agent-skills-publisher`;
 4. defina uma data de expiração e registre uma data anterior para rotação;
-5. marque os escopos `api` e `write_repository`;
+5. marque somente o escopo `api`;
 6. crie e copie o token uma única vez.
 
-O escopo `write_repository` permite pull e push por Git sobre HTTPS. O escopo `api` permite criar o
-Merge Request.
+Para o token pessoal da service account, o escopo `api` permite pull e push por Git sobre HTTPS e
+também permite criar o Merge Request. Não conceda outros escopos sem necessidade.
 
 Documentação oficial: [Access token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/).
 
@@ -123,7 +125,7 @@ O MR não é aprovado nem mesclado automaticamente.
 - Se a branch foi enviada mas o job falhou antes de criar o MR, a próxima execução recupera a
   branch e cria o MR.
 - Se a sincronização não produzir diferenças, nenhum MR é criado.
-- Projetos sem skills impactadas são ignorados.
+- Projetos sem skills impactadas e sem alteração no próprio cadastro são ignorados.
 
 ## Erros comuns
 
