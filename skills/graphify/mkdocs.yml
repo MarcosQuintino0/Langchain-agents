@@ -1,0 +1,6 @@
+site_name: graphify
+
+nav:
+  - Comece aqui: index.md
+  - Instalação e validação: instalacao.md
+  - Reindex e artefatos: reindex.md

@@ -1,0 +1,6 @@
+site_name: qa-api-fuzz
+
+nav:
+  - Comece aqui: index.md
+  - Como usar com segurança: como-usar.md
+  - Entender o profile: profile.md
