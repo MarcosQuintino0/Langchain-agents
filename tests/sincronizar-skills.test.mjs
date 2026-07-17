@@ -148,6 +148,58 @@ teste("rejeita nome inseguro adulterado no lock", async () => {
   }
 });
 
+teste("gera o mesmo hash para arquivos de texto com LF e CRLF", async () => {
+  const raizTemporaria = await criarRepositorioTemporario();
+  const diretorioLf = caminho.join(raizTemporaria, "lf");
+  const diretorioCrlf = caminho.join(raizTemporaria, "crlf");
+  try {
+    await sistemaArquivos.mkdir(diretorioLf);
+    await sistemaArquivos.mkdir(diretorioCrlf);
+    await sistemaArquivos.writeFile(
+      caminho.join(diretorioLf, "exemplo.md"),
+      "primeira linha\nsegunda linha\n",
+      "utf8",
+    );
+    await sistemaArquivos.writeFile(
+      caminho.join(diretorioCrlf, "exemplo.md"),
+      "primeira linha\r\nsegunda linha\r\n",
+      "utf8",
+    );
+
+    verificar.deepEqual(
+      await calcularHashDiretorio(diretorioCrlf),
+      await calcularHashDiretorio(diretorioLf),
+    );
+  } finally {
+    await sistemaArquivos.rm(raizTemporaria, { recursive: true, force: true });
+  }
+});
+
+teste("preserva cada byte ao calcular hash de arquivos binários", async () => {
+  const raizTemporaria = await criarRepositorioTemporario();
+  const primeiroDiretorio = caminho.join(raizTemporaria, "primeiro");
+  const segundoDiretorio = caminho.join(raizTemporaria, "segundo");
+  try {
+    await sistemaArquivos.mkdir(primeiroDiretorio);
+    await sistemaArquivos.mkdir(segundoDiretorio);
+    await sistemaArquivos.writeFile(
+      caminho.join(primeiroDiretorio, "arquivo.bin"),
+      Buffer.from([0, 13, 10, 255]),
+    );
+    await sistemaArquivos.writeFile(
+      caminho.join(segundoDiretorio, "arquivo.bin"),
+      Buffer.from([0, 10, 255]),
+    );
+
+    verificar.notDeepEqual(
+      await calcularHashDiretorio(primeiroDiretorio),
+      await calcularHashDiretorio(segundoDiretorio),
+    );
+  } finally {
+    await sistemaArquivos.rm(raizTemporaria, { recursive: true, force: true });
+  }
+});
+
 teste("propaga impacto pelas dependências e ignora documentação", async () => {
   const catalogo = await carregarCatalogo();
   verificar.deepEqual(calcularImpactoDosCaminhos(catalogo, ["skills/graphify/SKILL.md"]), {

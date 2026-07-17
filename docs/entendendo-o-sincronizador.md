@@ -67,6 +67,9 @@ pasta definitiva antes que todas as skills estejam disponíveis.
 O hash SHA-256 considera o caminho relativo e o conteúdo de cada arquivo, sempre em ordem. Isso
 permite detectar arquivo adicionado, removido, renomeado ou alterado.
 
+Para produzir o mesmo resultado no Windows e no Linux, quebras de linha `CRLF` de arquivos de texto
+UTF-8 são normalizadas para `LF` durante o cálculo. Arquivos binários permanecem byte a byte.
+
 ### Segurança de caminhos
 
 `resolverCaminhoSeguro` impede que um caminho com `../` saia da pasta permitida. Links simbólicos
