@@ -261,13 +261,42 @@ export async function calcularHashDiretorio(raiz) {
 
   for (const arquivo of arquivos) {
     const caminhoRelativo = caminho.relative(raiz, arquivo).replaceAll("\\", "/");
+    const conteudo = await sistemaArquivos.readFile(arquivo);
     hash.update(caminhoRelativo);
     hash.update("\0");
-    hash.update(await sistemaArquivos.readFile(arquivo));
+    hash.update(normalizarConteudoParaHash(conteudo));
     hash.update("\0");
   }
 
   return { sha256: hash.digest("hex"), quantidadeArquivos: arquivos.length };
+}
+
+/**
+ * Normaliza quebras de linha de arquivos de texto para o hash ser igual no
+ * Windows e no Linux. Binários e arquivos que não são UTF-8 permanecem byte a
+ * byte, sem qualquer transformação.
+ */
+function normalizarConteudoParaHash(conteudo) {
+  if (conteudo.includes(0)) return conteudo;
+
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(conteudo);
+  } catch {
+    return conteudo;
+  }
+
+  if (!conteudo.includes("\r\n")) return conteudo;
+
+  const normalizado = Buffer.allocUnsafe(conteudo.length);
+  let posicaoEscrita = 0;
+  for (let posicaoLeitura = 0; posicaoLeitura < conteudo.length; posicaoLeitura += 1) {
+    const byteAtual = conteudo[posicaoLeitura];
+    const proximoByte = conteudo[posicaoLeitura + 1];
+    if (byteAtual === 13 && proximoByte === 10) continue;
+    normalizado[posicaoEscrita] = byteAtual;
+    posicaoEscrita += 1;
+  }
+  return normalizado.subarray(0, posicaoEscrita);
 }
 
 async function escreverJson(caminhoArquivo, valor) {
