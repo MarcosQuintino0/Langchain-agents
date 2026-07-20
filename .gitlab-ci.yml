@@ -1,8 +1,15 @@
 image: node:22-bookworm
 
+workflow:
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
 stages:
   - validar
   - impacto
+  - release
   - publicar
 
 variables:
@@ -25,19 +32,38 @@ calcular-impacto:
   variables:
     GIT_DEPTH: "0"
   rules:
-    # O plano de impacto só é necessário para releases SemVer.
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
   script:
     - |
       git fetch --tags --force --prune
-      TAG_ANTERIOR="$(git describe --tags --abbrev=0 "${CI_COMMIT_TAG}^" 2>/dev/null || true)"
-      echo "Calculando impacto de ${TAG_ANTERIOR:-início do catálogo} até ${CI_COMMIT_TAG}..."
-      npm run calcular-impacto -- --de "$TAG_ANTERIOR" --ate "$CI_COMMIT_TAG"
+      REFERENCIA_FINAL="${CI_COMMIT_TAG:-$CI_COMMIT_SHA}"
+      TAG_ANTERIOR="$(git describe --tags --abbrev=0 "${REFERENCIA_FINAL}^" 2>/dev/null || true)"
+      echo "Calculando impacto de ${TAG_ANTERIOR:-início do catálogo} até ${REFERENCIA_FINAL}..."
+      npm run calcular-impacto -- --de "$TAG_ANTERIOR" --ate "$REFERENCIA_FINAL"
   artifacts:
     when: always
     paths:
       - plano-impacto.json
     expire_in: 30 days
+
+criar-release:
+  stage: release
+  before_script: []
+  variables:
+    GIT_DEPTH: "0"
+  needs:
+    - job: validar
+    - job: calcular-impacto
+      artifacts: true
+  resource_group: qa-skills-release
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: manual
+      allow_failure: true
+  script:
+    - node scripts/criar-release.mjs
 
 publicar-atualizacoes:
   stage: publicar

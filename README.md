@@ -45,7 +45,7 @@ Não é um plugin, pacote npm ou submodule.
 | `docs/` | Contém o guia prático e a explicação técnica do sincronizador. |
 | `package.json` e `package-lock.json` | Registram os comandos e dependências Node. O npm usa esses arquivos automaticamente. |
 | `mkdocs.yml` e `requirements-docs.txt` | Configuram o portal de documentação em tema claro/escuro. |
-| `.gitlab-ci.yml` | Valida catálogo e testes; em tags autorizadas, calcula impacto e publica MRs. |
+| `.gitlab-ci.yml` | Valida MR e `master`, oferece a release manual e publica MRs na pipeline da tag. |
 | `.gitignore` | Evita que arquivos locais ou gerados sejam enviados ao Git. |
 
 ## Exemplo simples

@@ -1,14 +1,19 @@
 # Pipeline e cálculo de impacto
 
-A pipeline tem três estágios: validar, calcular e publicar. Publicação só existe em tags SemVer e
-quando a flag está habilitada.
+A pipeline tem quatro estágios: validar, calcular impacto, liberar e publicar. O MR e a `master`
+mostram o impacto antes da release; somente uma ação manual na `master` cria a tag. A publicação
+continua automática nas tags SemVer quando a flag está habilitada.
 
 ## Visão dos jobs
 
 ```mermaid
 flowchart LR
     V[validar] --> I[calcular-impacto]
-    I -->|artifact plano-impacto.json| P[publicar-atualizacoes]
+    I --> R[criar-release manual]
+    R --> T[nova pipeline da tag]
+    T --> VT[validar]
+    VT --> IT[calcular-impacto]
+    IT -->|artifact plano-impacto.json| P[publicar-atualizacoes]
 
     classDef validate fill:#263a82,color:#fff;
     classDef publish fill:#006b78,color:#fff;
@@ -18,9 +23,13 @@ flowchart LR
 
 | Job | Quando | Função |
 | --- | --- | --- |
-| `validar` | Branch, MR e tag | Valida catálogo, dependências e testes Node. |
-| `calcular-impacto` | Tag `vX.Y.Z` | Compara a tag anterior e gera um plano auditável. |
+| `validar` | MR, `master` e tag | Valida catálogo, dependências e testes Node. |
+| `calcular-impacto` | MR, `master` e tag | Compara a última tag com o commit atual e gera um plano auditável. |
+| `criar-release` | `master`, manual | Valida a versão e cria a tag no commit aprovado. |
 | `publicar-atualizacoes` | Tag + flag `true` | Abre branches e MRs nos consumidores selecionados. |
+
+Pipelines são criadas somente para Merge Requests, para a branch padrão e para tags SemVer. Isso
+evita executar simultaneamente uma pipeline de branch e outra de MR para o mesmo commit.
 
 O portal MkDocs continua disponível para validação local com `npm run docs:build`, mas não adiciona
 uma imagem Python à pipeline de distribuição das skills.

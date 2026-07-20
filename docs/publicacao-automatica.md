@@ -9,6 +9,7 @@ afetados. A pipeline nunca faz merge e nunca envia commit direto para a branch d
 - token pessoal da service account com escopo `api`;
 - bot como `Developer` em cada consumidor autorizado;
 - tags `v*` protegidas no projeto central;
+- service account autorizada a criar as tags protegidas `v*` no projeto central;
 - token armazenado somente no `qa-agent-skills`;
 - `QA_SKILLS_PUBLISH_ENABLED=true`;
 - branch de destino existente e protegida no consumidor.
@@ -24,7 +25,8 @@ Username: qa-skills-bot
 Papel no consumidor: Developer
 ```
 
-Ela não precisa de `Maintainer`, `Owner`, senha humana ou caixa de e-mail.
+Nos consumidores, ela não precisa de `Maintainer`, `Owner`, senha humana ou caixa de e-mail. No
+catálogo central, precisa somente estar incluída entre as identidades autorizadas a criar `v*`.
 
 ## Variáveis do projeto central
 
@@ -74,6 +76,9 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     actor QA as QA responsável
+    participant MR as Merge Request central
+    participant MASTER as Pipeline master
+    participant REL as criar-release
     participant TAG as Tag protegida
     participant IMP as calcular-impacto
     participant ART as plano-impacto.json
@@ -81,7 +86,11 @@ sequenceDiagram
     participant BOT as QA Skills Bot
     participant CRM as Consumidor
 
-    QA->>TAG: cria vX.Y.Z na master
+    QA->>MR: revisa versão, skills e código
+    MR->>MASTER: merge aprovado
+    MASTER->>IMP: valida e calcula impacto
+    QA->>REL: executa job manual
+    REL->>TAG: cria vX.Y.Z no SHA validado
     TAG->>IMP: inicia pipeline
     IMP->>ART: skills + consumidores impactados
     ART->>PUB: artifact do job anterior
@@ -97,12 +106,12 @@ sequenceDiagram
 ```json
 {
   "modo": "execucao",
-  "versao": "v1.2.1",
+  "versao": "v1.3.0",
   "publicacoes": [
     {
       "projeto": "nexdom/.../crm-backend-e2e-cypress",
       "situacao": "mr-criado",
-      "branch": "automation/qa-skills-v1.2.1",
+      "branch": "automation/qa-skills-v1.3.0",
       "mergeRequest": "https://gitlab.com/.../merge_requests/2"
     }
   ]

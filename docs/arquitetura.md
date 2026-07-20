@@ -85,8 +85,9 @@ sequenceDiagram
     participant A as Projeto consumidor
     actor Q as QA do produto
 
-    R->>G: cria tag vX.Y.Z protegida
-    G->>C: compara tag anterior e atual
+    R->>G: executa criar-release manual na master
+    G->>G: cria tag vX.Y.Z no SHA validado
+    G->>C: tag inicia pipeline e compara versões
     C-->>P: plano-impacto.json
     P->>B: usa token protegido
     B->>A: clona defaultBranch
@@ -130,7 +131,7 @@ qa-agent-skills/
 ├── mkdocs.yml                      # navegação e tema
 ├── requirements-docs.txt           # dependências Python
 ├── package.json                    # comandos Node e versão
-└── .gitlab-ci.yml                  # validar, calcular e publicar
+└── .gitlab-ci.yml                  # validar, calcular, liberar e publicar
 ```
 
 ## Decisões arquiteturais

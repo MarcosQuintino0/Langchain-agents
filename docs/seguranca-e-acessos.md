@@ -8,7 +8,7 @@ restrito e revisão humana obrigatória.
 | Risco | Controle |
 | --- | --- |
 | Token vazar em log | Variável masked + hidden; script redige segredo em erros. |
-| Pipeline não autorizada usar token | Variável protegida e tag `v*` protegida. |
+| Pipeline não autorizada usar token | Variável protegida, `master` protegida e tag `v*` protegida. |
 | Bot alterar `develop` diretamente | Papel `Developer`, branch protegida e push só em `automation/*`. |
 | Projeto não relacionado acessar token | Variável no projeto central, não no grupo inteiro. |
 | Skill adulterada no consumidor | Hash, lock, MR e histórico Git. |
@@ -18,6 +18,7 @@ restrito e revisão humana obrigatória.
 
 O bot precisa:
 
+- criar uma tag protegida no catálogo central quando a job manual for acionada;
 - ler o consumidor;
 - criar branch não protegida;
 - fazer push nessa branch;
@@ -43,12 +44,15 @@ Para o token pessoal da service account, `api` cobre API e Git-over-HTTP. Não s
 
 ## Proteção de tags
 
-O token é protegido, então só aparece em pipeline de branch ou tag protegida. O wildcard `v*`
-deve permitir criação apenas por Maintainers/Owners responsáveis pela release.
+O token é protegido, então só aparece em pipeline de branch ou tag protegida. A `master` deve ser
+protegida. O wildcard `v*` deve permitir que a service account crie a tag pela API, além das pessoas
+autorizadas pela governança do time.
 
 Sem essa combinação, podem acontecer dois erros:
 
-- tag não protegida: o token não chega ao job;
+- `master` não protegida: o token não chega à job manual de release;
+- bot fora da regra de `v*`: a API rejeita a criação da tag;
+- tag não protegida: o token não chega à pipeline de publicação;
 - variável não protegida: pipelines comuns recebem um segredo que não precisam usar.
 
 ## Proteção no consumidor

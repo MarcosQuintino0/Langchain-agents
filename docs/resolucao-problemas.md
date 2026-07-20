@@ -61,11 +61,39 @@ Confirme:
 3. variável do projeto sobrescreve o default `false`;
 4. tag segue exatamente SemVer.
 
+## `criar-release` não aparece
+
+A job manual existe somente na pipeline da branch padrão depois que `validar` e
+`calcular-impacto` terminam. Confirme que você abriu a pipeline da `master`, não a pipeline do MR ou
+da tag.
+
+## `criar-release` rejeita a versão
+
+Confirme:
+
+- `package.json` e `package-lock.json` possuem a mesma versão;
+- a versão segue `MAJOR.MINOR.PATCH`, sem sufixo;
+- a versão é maior que a última tag;
+- a tag ainda não existe.
+
+Corrija a versão em novo MR. Não edite a `master` nem mova uma tag existente.
+
+## Pipeline de release desatualizada
+
+Outro merge avançou a `master` depois que a pipeline foi criada. Abra a pipeline mais recente da
+`master` e execute `criar-release` nela. Esse bloqueio impede publicar um commit antigo por engano.
+
+## API rejeita a criação da tag
+
+Além do escopo `api`, a service account precisa estar autorizada pela proteção `v*` do projeto
+central. A `master` também deve ser protegida para disponibilizar o token à job manual.
+
 ## Token não está disponível
 
 - `QA_SKILLS_BOT_TOKEN` está Protected?
+- a `master` está protegida?
 - a tag `v*` está protegida?
-- a tag foi criada por papel permitido?
+- a service account está autorizada a criar `v*`?
 - a variável está no projeto central, com environment `All`?
 
 ## HTTP 401

@@ -27,34 +27,36 @@ Tagueie somente commit já mesclado e validado na `master`. Não crie tag em bra
 
 ## Procedimento
 
-1. Aguarde o MR central ser mesclado.
-2. Confirme a pipeline da `master`.
-3. Atualize `package.json` e `package-lock.json` para a versão planejada no mesmo MR.
-4. Confirme que `v*` está protegido.
-5. Crie a tag apontando para a `master` atual.
-6. Acompanhe `validar`, `calcular-impacto` e `publicar-atualizacoes`.
+1. No mesmo MR da mudança, atualize `package.json` e `package-lock.json` para a versão planejada.
+2. Aguarde revisão, pipeline do MR e merge na `master`.
+3. Na pipeline mais recente da `master`, confirme `validar` e `calcular-impacto` verdes.
+4. Revise no log quais skills e consumidores foram selecionados.
+5. Execute manualmente `criar-release`.
+6. Acompanhe a nova pipeline da tag: `validar`, `calcular-impacto` e
+   `publicar-atualizacoes`.
 7. Revise os MRs consumidores.
-8. Registre qualquer comportamento inesperado antes de mesclar.
 
-## Criar pela interface
+Para atualizar os dois manifests sem criar uma tag local:
 
-No projeto central:
-
-```text
-Code > Tags > New tag
-Tag name: v1.3.0
-Create from: master
-Message: release v1.3.0
+```bash
+npm version minor --no-git-tag-version
 ```
 
-## Criar pelo Git
+Troque `minor` por `patch` ou `major` conforme a mudança. A versão faz parte do MR e, portanto, da
+revisão. O fluxo normal não cria tags pela interface nem pelo terminal.
 
-```powershell
-git switch master
-git pull --ff-only
-git tag -a v1.3.0 -m "release v1.3.0"
-git push origin v1.3.0
-```
+## Controles da job manual
+
+Antes de criar a tag, `criar-release` confirma que:
+
+- a execução pertence à branch padrão;
+- `package.json` e `package-lock.json` possuem a mesma versão SemVer;
+- a versão é maior que todas as releases existentes;
+- a tag ainda não existe;
+- o SHA da pipeline ainda é o HEAD atual da `master`.
+
+Se outro merge avançou a `master`, uma pipeline antiga falha de forma segura. Use sempre a pipeline
+mais recente. A tag é criada pela API no SHA validado e inicia automaticamente a pipeline de tag.
 
 !!! warning "Tag errada"
     Não mova silenciosamente uma tag já publicada. Pare a distribuição, informe o time e crie uma

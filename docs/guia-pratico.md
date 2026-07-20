@@ -31,7 +31,7 @@ npm run docs:build
 
 4. Confira o diff: nenhuma cópia em projeto consumidor deve ser editada.
 5. Faça commit, push e MR para a `master` central.
-6. Depois do merge, publique a próxima tag SemVer.
+6. Depois do merge, execute `criar-release` na pipeline mais recente da `master`.
 7. Revise os MRs abertos pelo bot.
 
 !!! example "Impacto esperado"
@@ -145,12 +145,13 @@ Detalhes e cuidados estão em [Sincronização manual](sincronizacao-manual.md).
 ## Preparar uma release
 
 1. Confirme que o MR central foi mesclado.
-2. Confirme `master` verde.
-3. Escolha a versão conforme [Releases e versionamento](releases-e-versionamento.md).
+2. Confirme `validar` e `calcular-impacto` verdes na pipeline mais recente da `master`.
+3. Confirme que a versão foi atualizada no MR conforme
+   [Releases e versionamento](releases-e-versionamento.md).
 4. Confirme tags `v*` protegidas.
 5. Confirme token e flag de publicação.
-6. Crie a tag a partir da `master`.
-7. Acompanhe os três jobs.
+6. Execute a job manual `criar-release`.
+7. Acompanhe a nova pipeline da tag.
 8. Revise cada MR consumidor.
 
 ## Checklist antes do commit
