@@ -10,9 +10,19 @@ import teste from "node:test";
 import {
   criarPlanoDeSimulacao,
   gerarNomeBranch,
-  selecionarConsumidoresImpactados,
 } from "../scripts/publicar-atualizacoes.mjs";
-import { raizRepositorio } from "../scripts/sincronizar-skills.mjs";
+import {
+  raizRepositorio,
+  selecionarConsumidoresImpactados,
+} from "../scripts/sincronizar-skills.mjs";
+
+const catalogo = {
+  skills: {
+    graphify: { dependencies: [] },
+    "qa-api": { dependencies: ["graphify"] },
+    "qa-frontend": { dependencies: [] },
+  },
+};
 
 const cadastro = {
   consumers: [
@@ -30,17 +40,19 @@ const cadastro = {
 };
 
 teste("seleciona somente consumidores de skills impactadas", () => {
-  const selecionados = selecionarConsumidoresImpactados(cadastro, {
+  const selecionados = selecionarConsumidoresImpactados(catalogo, cadastro, {
     skillsImpactadas: ["graphify", "qa-api"],
   });
   verificar.deepEqual(
     selecionados.map((item) => item.projectPath),
     ["grupo/api-automation"],
   );
+  verificar.deepEqual(selecionados[0].skillsRelacionadas, ["graphify", "qa-api"]);
+  verificar.deepEqual(selecionados[0].motivos, ["skill-impactada"]);
 });
 
 teste("seleciona consumidor cuja configuração foi modificada", () => {
-  const selecionados = selecionarConsumidoresImpactados(cadastro, {
+  const selecionados = selecionarConsumidoresImpactados(catalogo, cadastro, {
     skillsImpactadas: [],
     consumidoresImpactados: ["grupo/frontend-automation"],
   });
@@ -69,12 +81,16 @@ teste("monta plano de simulação sem credenciais", () => {
       branch: "automation/qa-skills-v2.0.0",
       destino: "master",
       skills: ["qa-api"],
+      skillsRelacionadas: [],
+      motivos: [],
     },
     {
       projeto: "grupo/frontend-automation",
       branch: "automation/qa-skills-v2.0.0",
       destino: "main",
       skills: ["qa-frontend"],
+      skillsRelacionadas: [],
+      motivos: [],
     },
   ]);
 });
@@ -88,7 +104,23 @@ teste("CLI simula uma publicação sem token e sem rede", async () => {
     const caminhoSaida = caminho.join(diretorio, "resultado.json");
     await sistemaArquivos.writeFile(
       caminhoPlano,
-      `${JSON.stringify({ skillsImpactadas: ["qa-api"] }, null, 2)}\n`,
+      `${JSON.stringify(
+        {
+          skillsImpactadas: ["qa-api"],
+          consumidoresSelecionados: [
+            {
+              projectPath:
+                "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
+              defaultBranch: "develop",
+              skills: ["qa-api", "qa-api-fuzz"],
+              skillsRelacionadas: ["qa-api", "qa-api-fuzz"],
+              motivos: ["skill-impactada"],
+            },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
       "utf8",
     );
     const ambiente = { ...processo.env };
@@ -117,6 +149,54 @@ teste("CLI simula uma publicação sem token e sem rede", async () => {
       saida.consumidores[0].projeto,
       "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
     );
+  } finally {
+    await sistemaArquivos.rm(diretorio, { recursive: true, force: true });
+  }
+});
+
+teste("CLI rejeita consumidor do plano que não está cadastrado", async () => {
+  const diretorio = await sistemaArquivos.mkdtemp(
+    caminho.join(sistemaOperacional.tmpdir(), "qa-skills-plano-invalido-"),
+  );
+  try {
+    const caminhoPlano = caminho.join(diretorio, "plano.json");
+    await sistemaArquivos.writeFile(
+      caminhoPlano,
+      `${JSON.stringify(
+        {
+          skillsImpactadas: ["qa-api"],
+          consumidoresSelecionados: [
+            {
+              projectPath: "grupo/projeto-nao-autorizado",
+              defaultBranch: "main",
+              skills: ["qa-api"],
+              skillsRelacionadas: ["qa-api"],
+              motivos: ["skill-impactada"],
+            },
+          ],
+        },
+        null,
+        2,
+      )}\n`,
+      "utf8",
+    );
+    const ambiente = { ...processo.env };
+    delete ambiente.NODE_TEST_CONTEXT;
+    const resultado = executarProcessoSincrono(
+      processo.execPath,
+      [
+        caminho.join(raizRepositorio, "scripts", "publicar-atualizacoes.mjs"),
+        "--plano",
+        caminhoPlano,
+        "--versao",
+        "v2.0.0",
+        "--commit",
+        "abc",
+      ],
+      { cwd: raizRepositorio, encoding: "utf8", env: ambiente },
+    );
+    verificar.equal(resultado.status, 1);
+    verificar.match(resultado.stderr, /Consumidor do plano não está cadastrado/);
   } finally {
     await sistemaArquivos.rm(diretorio, { recursive: true, force: true });
   }

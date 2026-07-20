@@ -10,6 +10,8 @@
   "scripts": {
     "validar": "node scripts/sincronizar-skills.mjs validar",
     "test": "node --test tests/sincronizar-skills.test.mjs tests/publicar-atualizacoes.test.mjs",
+    "docs:serve": "python -m mkdocs serve --open",
+    "docs:build": "python -m mkdocs build --strict",
     "calcular-impacto": "node scripts/sincronizar-skills.mjs impacto --saida plano-impacto.json",
     "simular-publicacao": "node scripts/publicar-atualizacoes.mjs --plano plano-impacto.json --saida resultado-publicacao.json"
   },

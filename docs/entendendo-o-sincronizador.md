@@ -101,3 +101,90 @@ final. Nenhum projeto de automação real é usado durante a suíte.
 
 A etapa que publica branches e Merge Requests está descrita separadamente no
 [guia de publicação automática](publicacao-automatica.md).
+
+## Mapa das funções principais
+
+| Função | Entrada | Saída ou efeito |
+| --- | --- | --- |
+| `carregarCatalogo` | Raiz do catálogo | Objeto validado de `catalog.json`. |
+| `carregarConsumidores` | Raiz do catálogo | Objeto de `consumers.json`. |
+| `localizarConsumidor` | Cadastro + `projectPath` | Consumidor exato ou erro. |
+| `resolverSkills` | Catálogo + skills diretas | Lista ordenada com dependências. |
+| `calcularHashDiretorio` | Diretório de uma skill | SHA-256 e quantidade de arquivos. |
+| `sincronizarSkills` | Consumidor, destino, versão e commit | Atualiza cópia e devolve o lock. |
+| `verificarSincronizacao` | Consumidor + destino | Confirma ou lança divergência. |
+| `calcularImpactoDosCaminhos` | Catálogo + paths alterados | Skills diretas e transitivas. |
+| `calcularConsumidoresAlterados` | Cadastro anterior e atual | Projetos novos ou modificados. |
+
+## Validação do repositório
+
+`validarRepositorio` falha cedo. Antes de qualquer cópia, ele confirma:
+
+- versão do schema;
+- `projectPath` central;
+- existência e formato de `skills`;
+- nome seguro de cada skill;
+- path dentro da raiz;
+- presença de `SKILL.md`;
+- dependências existentes e sem ciclo;
+- consumidores com path único, branch e skills válidas.
+
+Essa ordem evita descobrir um catálogo quebrado depois de começar a atualizar consumidores.
+
+## Atualização atômica na prática
+
+O destino não é sobrescrito arquivo por arquivo diretamente. Primeiro, o conteúdo resolvido é
+copiado para `.skills-sync-tmp-*`. Só depois de todas as cópias funcionarem o sincronizador atualiza
+as pastas gerenciadas e grava o lock.
+
+Se ocorrer falha antes da aplicação, a pasta temporária é apagada no `finally`. No Windows, a
+remoção/renomeação pode sofrer bloqueio momentâneo de antivírus; os erros temporários conhecidos são
+repetidos sem esconder outras falhas.
+
+## Arquivos gerenciados e não gerenciados
+
+O lock anterior define o conjunto sob responsabilidade do sincronizador. Isso é proposital:
+
+```text
+lock anterior: graphify, qa-api
+novo resultado: graphify, qa-api-fuzz
+```
+
+Nesse cenário, `qa-api` só seria removida se não fosse dependência de `qa-api-fuzz`. Uma pasta local
+fora do lock não é removida. Nomes vindos do lock passam novamente por validação para impedir path
+traversal caso o JSON tenha sido adulterado.
+
+## Normalização portátil do hash
+
+Arquivos são lidos como bytes. Se não contêm byte NUL e formam UTF-8 válido, pares `CRLF` são
+convertidos para `LF` apenas no fluxo enviado ao hash. O arquivo físico não é reescrito.
+
+Arquivos com NUL ou UTF-8 inválido são considerados binários e preservados byte a byte. Os testes
+mantêm dois contratos:
+
+- texto equivalente em Windows/Linux gera o mesmo SHA;
+- binário com um byte diferente gera SHA diferente.
+
+## Relação com o publicador
+
+O sincronizador não conhece token nem API. O publicador importa suas funções e fornece um clone
+temporário como `raizProjeto`. Essa separação permite testar toda a lógica de cópia sem rede.
+
+```mermaid
+flowchart LR
+    PUB[publicar-atualizacoes] --> CLONE[Clone temporário]
+    PUB --> SYNC[sincronizarSkills]
+    SYNC --> CLONE
+    CLONE --> DIFF[git diff staged]
+    DIFF -->|com mudança| PUSH[commit + push + MR]
+    DIFF -->|sem mudança| STOP[sem MR]
+```
+
+## Estratégia de testes
+
+Os testes criam diretórios temporários dentro da raiz controlada, usam fixtures pequenas e removem
+o conteúdo ao final. Cenários do publicador em modo simulação não recebem token e não acessam rede.
+O teste de execução sem token confirma que a falha acontece antes de qualquer tentativa externa.
+
+Além dos testes unitários, a suíte executa a `qa-api-fuzz` num layout de consumidor temporário para
+detectar quebra real de dependência ou path.

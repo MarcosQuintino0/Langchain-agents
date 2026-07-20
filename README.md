@@ -1,14 +1,34 @@
 # Catálogo de skills de QA
 
-Este repositório é o lugar oficial onde o time de Qualidade mantém as skills usadas nas
+Este repositório é o lugar oficial onde o time de Qualidade mantém e distribui as skills usadas nas
 automações.
+
+## Documentação completa
+
+O portal MkDocs contém arquitetura, diagramas, guias operacionais, segurança, releases, cálculo de
+impacto e resolução de problemas.
+
+```powershell
+python -m pip install -r requirements-docs.txt
+npm run docs:serve
+```
+
+Para validar links e navegação:
+
+```powershell
+npm run docs:build
+```
+
+`docs:serve` abre automaticamente o portal no navegador após o primeiro build.
+
+Comece em [`docs/index.md`](docs/index.md).
 
 A ideia é simples:
 
 1. as skills são alteradas somente aqui;
 2. o arquivo central `consumers.json` informa quais skills cada projeto utiliza;
 3. o sincronizador copia somente essas skills e suas dependências para o projeto;
-4. futuramente, o GitLab abrirá um Merge Request com essa atualização.
+4. a pipeline abre um Merge Request com a atualização nos consumidores afetados.
 
 Não é um plugin, pacote npm ou submodule.
 
@@ -24,7 +44,8 @@ Não é um plugin, pacote npm ou submodule.
 | `tests/` | Garante que a sincronização continue funcionando. |
 | `docs/` | Contém o guia prático e a explicação técnica do sincronizador. |
 | `package.json` e `package-lock.json` | Registram os comandos e dependências Node. O npm usa esses arquivos automaticamente. |
-| `.gitlab-ci.yml` | Executa validação e testes no GitLab. Ainda não altera outros projetos. |
+| `mkdocs.yml` e `requirements-docs.txt` | Configuram o portal de documentação em tema claro/escuro. |
+| `.gitlab-ci.yml` | Valida catálogo e testes; em tags autorizadas, calcula impacto e publica MRs. |
 | `.gitignore` | Evita que arquivos locais ou gerados sejam enviados ao Git. |
 
 ## Exemplo simples
@@ -34,7 +55,7 @@ Se um projeto usar somente `qa-api`, seu cadastro central será:
 ```json
 {
   "projectPath": "grupo/projeto-api-automation",
-  "defaultBranch": "master",
+  "defaultBranch": "develop",
   "skills": ["qa-api"]
 }
 ```
@@ -89,7 +110,7 @@ Quem precisar alterar o script pode consultar
 
 - Fase 1: catálogo central e sincronização local prontos.
 - Fase 2: CRM cadastrado como primeiro projeto consumidor.
-- Fase 3: publicador implementado; ativação depende da configuração manual da service account.
+- Fase 3: publicador em operação com service account, tag protegida e MR automático.
 - Fase 4: identificar APIs ainda sem testes.
 
 Nenhum token deve ser salvo neste repositório. As configurações sensíveis do GitLab serão

@@ -1,147 +1,158 @@
-# Publicação automática no GitLab
+# Publicação automática
 
-Este guia descreve as configurações que devem ser feitas manualmente no GitLab para a pipeline
-abrir Merge Requests nos projetos consumidores.
+A publicação automática transforma uma tag do catálogo em Merge Requests nos consumidores
+afetados. A pipeline nunca faz merge e nunca envia commit direto para a branch de integração.
 
-O código do repositório não cria contas, tokens, membros ou regras de proteção. A publicação também
-fica desabilitada por padrão até o final deste procedimento.
+## Pré-requisitos
 
-## Como o publicador trabalha
+- service account `@qa-skills-bot` criada no grupo apropriado;
+- token pessoal da service account com escopo `api`;
+- bot como `Developer` em cada consumidor autorizado;
+- tags `v*` protegidas no projeto central;
+- token armazenado somente no `qa-agent-skills`;
+- `QA_SKILLS_PUBLISH_ENABLED=true`;
+- branch de destino existente e protegida no consumidor.
 
-Para cada release SemVer:
+## Service account, sem confusão
 
-1. lê `plano-impacto.json`;
-2. consulta `consumers.json`;
-3. seleciona projetos que usam uma skill impactada ou tiveram seu cadastro modificado;
-4. cria uma branch `automation/qa-skills-<versão>` no consumidor;
-5. sincroniza `.agents/skills` e `skills.lock.json`;
-6. cria um commit;
-7. abre um Merge Request para a `defaultBranch` configurada no consumidor.
-
-O publicador nunca envia commits diretamente para a branch de destino e nunca faz merge automático.
-Por exemplo, no CRM ele cria a branch automática a partir de `develop` e abre o Merge Request para
-`develop`.
-
-## Opção recomendada: service account
-
-Peça a um Owner do grupo principal da empresa para criar uma service account. No GitLab.com, a
-criação de service accounts de grupo exige permissão de Owner no grupo principal.
-
-Sugestão de identidade:
+A service account aparece como usuário técnico, mas não representa uma pessoa. O GitLab gera
+identidade e e-mail `noreply`; a pipeline autentica com token.
 
 ```text
 Nome: QA Skills Bot
 Username: qa-skills-bot
+Papel no consumidor: Developer
 ```
 
-Depois, adicione a service account como `Developer` somente nos projetos consumidores. Para o
-primeiro teste, adicione apenas:
+Ela não precisa de `Maintainer`, `Owner`, senha humana ou caixa de e-mail.
 
-```text
-nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress
-```
+## Variáveis do projeto central
 
-Não conceda `Maintainer` ou `Owner`. O robô precisa criar branches, fazer push nessas branches e
-abrir MRs, mas não precisa fazer merge nem alterar configurações dos projetos.
-
-Documentação oficial: [Service accounts](https://docs.gitlab.com/user/profile/service_accounts/).
-
-## Criar o token da service account
-
-Na página da service account:
-
-1. abra **Manage access tokens**;
-2. selecione **Add new token**;
-3. use o nome `qa-agent-skills-publisher`;
-4. defina uma data de expiração e registre uma data anterior para rotação;
-5. marque somente o escopo `api`;
-6. crie e copie o token uma única vez.
-
-Para o token pessoal da service account, o escopo `api` permite pull e push por Git sobre HTTPS e
-também permite criar o Merge Request. Não conceda outros escopos sem necessidade.
-
-Documentação oficial: [Access token scopes](https://docs.gitlab.com/security/tokens/access_token_scopes/).
-
-## Proteger as tags de release
-
-No projeto `qa-agent-skills`:
-
-1. acesse **Settings > Repository**;
-2. expanda **Protected tags**;
-3. crie o wildcard `v*`;
-4. em **Allowed to create**, selecione somente Maintainers ou o grupo responsável pelas releases;
-5. salve a proteção.
-
-As variáveis protegidas só ficam disponíveis em pipelines de branches ou tags protegidas.
-
-Documentação oficial: [Protected tags](https://docs.gitlab.com/user/project/protected_tags/).
-
-## Criar as variáveis da pipeline
-
-No projeto `qa-agent-skills`, acesse **Settings > CI/CD > Variables**.
-
-Crie primeiro:
+### Token secreto
 
 ```text
 Key: QA_SKILLS_BOT_TOKEN
-Value: <token da service account>
 Type: Variable
-Environment scope: All
+Environment: All
 Visibility: Masked and hidden
-Protect variable: habilitado
-Expand variable reference: desabilitado
+Protected: Sim
+Expand variable reference: Não
 ```
 
-Depois crie:
+### Chave de ativação
 
 ```text
 Key: QA_SKILLS_PUBLISH_ENABLED
 Value: true
 Type: Variable
-Environment scope: All
-Protect variable: habilitado
+Environment: All
+Visibility: Visible
+Protected: Sim
+Expand variable reference: Não
 ```
 
-A variável criada no projeto com valor `true` substitui o valor seguro `false` declarado no YAML.
-Não habilite essa variável antes de configurar o token, proteger as tags e adicionar o robô ao CRM.
+A flag não é segredo. A variável do projeto sobrescreve o valor seguro `false` do YAML.
 
-Documentação oficial: [CI/CD variables](https://docs.gitlab.com/ci/variables/).
+!!! danger "Nunca coloque o token no arquivo YAML"
+    Um token commitado entra no histórico, mesmo que seja removido depois. Revogue imediatamente
+    qualquer token exposto.
 
-## Primeiro teste controlado
+## Por que o token fica no projeto e não no grupo Qualidade
 
-1. mantenha somente o CRM cadastrado em `consumers.json`;
-2. confirme que a service account é `Developer` no CRM;
-3. confirme que `QA_SKILLS_BOT_TOKEN` e `QA_SKILLS_PUBLISH_ENABLED` estão protegidas;
-4. publique a próxima tag SemVer do catálogo;
-5. aguarde os jobs `calcular-impacto` e `publicar-atualizacoes`;
-6. abra o MR criado no CRM e revise os arquivos antes do merge.
+Variável de grupo é herdada por todos os projetos descendentes. Somente a pipeline central precisa
+do token, então o menor escopo é o projeto `qa-agent-skills`.
 
-O MR não é aprovado nem mesclado automaticamente.
+```mermaid
+flowchart LR
+    TOKEN[Token no projeto central] --> PIPE[Pipeline de release]
+    PIPE --> CRM[CRM autorizado]
+    PIPE -. sem variável .-> OTHER[Outros projetos do grupo]
+```
 
-## Comportamento em novas execuções
+## Execução de uma release
 
-- Se já existir um MR aberto para a tag, o publicador não cria outro.
-- Se o MR da tag já foi mesclado ou fechado, o publicador respeita esse estado e não cria outro.
-- Se a branch foi enviada mas o job falhou antes de criar o MR, a próxima execução recupera a
-  branch e cria o MR.
-- Se a sincronização não produzir diferenças, nenhum MR é criado.
-- Projetos sem skills impactadas e sem alteração no próprio cadastro são ignorados.
+```mermaid
+sequenceDiagram
+    actor QA as QA responsável
+    participant TAG as Tag protegida
+    participant IMP as calcular-impacto
+    participant ART as plano-impacto.json
+    participant PUB as publicar-atualizacoes
+    participant BOT as QA Skills Bot
+    participant CRM as Consumidor
 
-## Erros comuns
+    QA->>TAG: cria vX.Y.Z na master
+    TAG->>IMP: inicia pipeline
+    IMP->>ART: skills + consumidores impactados
+    ART->>PUB: artifact do job anterior
+    PUB->>BOT: token protegido
+    BOT->>CRM: clone da defaultBranch
+    BOT->>CRM: branch automation/qa-skills-vX.Y.Z
+    BOT->>CRM: commit somente de .agents/skills e lock
+    BOT->>CRM: abre MR
+```
 
-| Sintoma | Verificação |
-| --- | --- |
-| Job `publicar-atualizacoes` não aparece | Confirme `QA_SKILLS_PUBLISH_ENABLED=true`. |
-| Token não está disponível | Confirme que a variável e a tag são protegidas. |
-| HTTP 401 | Token inválido, expirado ou revogado. |
-| HTTP 403 | Service account sem papel `Developer` no consumidor ou regra de push incompatível. |
-| Branch existe, mas não há MR | Execute novamente o job; ele tentará recuperar a branch. |
+## Resultado esperado do job
 
-## Alternativa quando service account não estiver disponível
+```json
+{
+  "modo": "execucao",
+  "versao": "v1.2.1",
+  "publicacoes": [
+    {
+      "projeto": "nexdom/.../crm-backend-e2e-cypress",
+      "situacao": "mr-criado",
+      "branch": "automation/qa-skills-v1.2.1",
+      "mergeRequest": "https://gitlab.com/.../merge_requests/2"
+    }
+  ]
+}
+```
 
-Um group access token criado no menor grupo comum aos consumidores também funciona com papel
-`Developer` e escopos `api` e `write_repository`. Entretanto, esse token recebe acesso a todos os
-projetos dentro do seu escopo de grupo. Por isso, prefira a service account com acesso individual a
-cada consumidor.
+O JSON completo fica no artifact `resultado-publicacao.json` por 30 dias.
 
-Nunca use token pessoal de um QA para esta automação.
+## Idempotência e recuperação
+
+O nome da branch é determinístico por tag. Isso evita duplicação.
+
+```mermaid
+stateDiagram-v2
+    [*] --> SemBranch
+    SemBranch --> MRaberto: cria branch, push e MR
+    MRaberto --> MRaberto: nova execução não duplica
+    SemBranch --> BranchSemMR: falha depois do push
+    BranchSemMR --> MRaberto: nova execução recupera
+    MRaberto --> Mesclado: revisão humana
+    MRaberto --> Fechado: decisão humana
+    Mesclado --> [*]
+    Fechado --> [*]
+```
+
+- MR aberto: o job reconhece e não cria outro;
+- branch existente sem MR: o job cria o MR faltante;
+- MR fechado ou mesclado: o estado é respeitado;
+- sincronização sem diferença: nenhum MR é criado.
+
+## Revisão do MR consumidor
+
+Confirme:
+
+- source `automation/qa-skills-vX.Y.Z`;
+- target igual ao `defaultBranch` cadastrado;
+- autor `QA Skills Bot`;
+- somente `.agents/skills` e `.agents/skills.lock.json` preparados pelo bot;
+- release e commit corretos no lock;
+- pipeline do consumidor, quando existir, verde;
+- nenhuma alteração inesperada em configuração local.
+
+## Rotação e revogação
+
+O token tem expiração. Antes da data:
+
+1. crie novo token na mesma service account;
+2. atualize `QA_SKILLS_BOT_TOKEN` no projeto central;
+3. faça uma execução controlada;
+4. revogue o token anterior;
+5. registre nova data de rotação.
+
+Não é possível editar escopos de um token existente. Para mudar escopo, crie outro e substitua.

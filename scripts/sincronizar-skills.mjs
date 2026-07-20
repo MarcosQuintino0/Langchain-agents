@@ -561,6 +561,60 @@ export function calcularConsumidoresAlterados(cadastroAnterior, cadastroAtual) {
     .sort();
 }
 
+/**
+ * Monta a lista auditável de consumidores afetados pelo plano.
+ * Inclui dependências resolvidas para explicar por que cada projeto foi selecionado.
+ */
+export function selecionarConsumidoresImpactados(
+  catalogo,
+  cadastroConsumidores,
+  planoImpacto,
+) {
+  const skillsImpactadas = new Set(planoImpacto.skillsImpactadas || []);
+  const cadastrosAlterados = new Set(planoImpacto.consumidoresImpactados || []);
+
+  return (cadastroConsumidores.consumers || []).flatMap((consumidor) => {
+    const skillsResolvidas = resolverSkills(catalogo, consumidor.skills);
+    const skillsRelacionadas = skillsResolvidas.filter((skill) =>
+      skillsImpactadas.has(skill),
+    );
+    const motivos = [];
+    if (skillsRelacionadas.length > 0) motivos.push("skill-impactada");
+    if (cadastrosAlterados.has(consumidor.projectPath)) motivos.push("cadastro-alterado");
+    if (motivos.length === 0) return [];
+
+    return [
+      {
+        projectPath: consumidor.projectPath,
+        defaultBranch: consumidor.defaultBranch,
+        skills: [...consumidor.skills],
+        skillsRelacionadas,
+        motivos,
+      },
+    ];
+  });
+}
+
+function formatarLista(valores) {
+  return valores.length > 0 ? valores.join(", ") : "nenhuma";
+}
+
+function imprimirResumoImpacto(plano, caminhoSaida) {
+  console.log("=== Impacto da release ===");
+  console.log(`Comparação: ${plano.de || "início do catálogo"} -> ${plano.ate}`);
+  console.log(`Skills modificadas diretamente: ${formatarLista(plano.skillsAlteradas)}`);
+  console.log(`Skills impactadas: ${formatarLista(plano.skillsImpactadas)}`);
+  console.log(`Consumidores selecionados: ${plano.consumidoresSelecionados.length}`);
+
+  for (const consumidor of plano.consumidoresSelecionados) {
+    console.log(`- ${consumidor.projectPath}`);
+    console.log(`  Skills relacionadas: ${formatarLista(consumidor.skillsRelacionadas)}`);
+    console.log(`  Motivo: ${consumidor.motivos.join(", ")}`);
+  }
+
+  if (caminhoSaida) console.log(`Plano salvo em: ${caminhoSaida}`);
+}
+
 /** Lê o consumers.json existente em uma referência Git. */
 function carregarConsumidoresNaReferencia(raiz, referencia) {
   const resultado = executarProcessoSincrono(
@@ -637,6 +691,7 @@ async function executar() {
 
   if (comando === "impacto") {
     const catalogo = await carregarCatalogo();
+    const cadastroConsumidores = await carregarConsumidores();
     const referenciaFinal = opcoes.ate || "HEAD";
     const caminhosAlterados = opcoes.de
       ? listarArquivosAlteradosNoGit(raizRepositorio, opcoes.de, referenciaFinal)
@@ -655,16 +710,23 @@ async function executar() {
             carregarConsumidoresNaReferencia(raizRepositorio, referenciaFinal),
           )
         : [];
+    const consumidoresSelecionados = selecionarConsumidoresImpactados(
+      catalogo,
+      cadastroConsumidores,
+      { ...impacto, consumidoresImpactados },
+    );
     const saida = {
       de: opcoes.de || null,
       ate: referenciaFinal,
       arquivosAlterados: caminhosAlterados,
       ...impacto,
       consumidoresImpactados,
+      consumidoresSelecionados,
     };
 
-    if (opcoes.saida) await escreverJson(caminho.resolve(opcoes.saida), saida);
-    console.log(JSON.stringify(saida, null, 2));
+    const caminhoSaida = opcoes.saida ? caminho.resolve(opcoes.saida) : null;
+    if (caminhoSaida) await escreverJson(caminhoSaida, saida);
+    imprimirResumoImpacto(saida, caminhoSaida);
     return;
   }
 
