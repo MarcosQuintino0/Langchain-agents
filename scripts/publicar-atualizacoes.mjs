@@ -19,8 +19,10 @@ import caminho from "node:path";
 import processo from "node:process";
 import { pathToFileURL as caminhoArquivoParaUrl } from "node:url";
 import {
+  carregarCatalogo,
   carregarConsumidores,
   raizRepositorio,
+  selecionarConsumidoresImpactados,
   sincronizarSkills,
 } from "./sincronizar-skills.mjs";
 
@@ -60,17 +62,6 @@ function interpretarArgumentos(argumentos) {
     }
   }
   return opcoes;
-}
-
-/** Retorna somente consumidores que usam alguma skill impactada. */
-export function selecionarConsumidoresImpactados(cadastroConsumidores, planoImpacto) {
-  const skillsImpactadas = new Set(planoImpacto.skillsImpactadas || []);
-  const consumidoresImpactados = new Set(planoImpacto.consumidoresImpactados || []);
-  return (cadastroConsumidores.consumers || []).filter(
-    (consumidor) =>
-      consumidoresImpactados.has(consumidor.projectPath) ||
-      consumidor.skills.some((skill) => skillsImpactadas.has(skill)),
-  );
 }
 
 /** Gera uma branch previsível e segura para uma release SemVer. */
@@ -362,7 +353,78 @@ export function criarPlanoDeSimulacao({ consumidores, versao, commit, prefixoBra
     branch: nomeBranch,
     destino: consumidor.defaultBranch,
     skills: consumidor.skills,
+    skillsRelacionadas: consumidor.skillsRelacionadas || [],
+    motivos: consumidor.motivos || [],
   }));
+}
+
+function imprimirCabecalho({ modo, versao, consumidores }) {
+  console.log(`=== ${modo === "execucao" ? "Publicação" : "Simulação"} das skills ===`);
+  console.log(`Release: ${versao}`);
+  console.log(`Consumidores selecionados: ${consumidores.length}`);
+  for (const consumidor of consumidores) {
+    const relacionadas = consumidor.skillsRelacionadas?.join(", ") || "cadastro alterado";
+    console.log(`- ${consumidor.projectPath} (${relacionadas})`);
+  }
+}
+
+function imprimirResultadoPublicacao(resultado) {
+  console.log(`  Resultado: ${resultado.situacao}`);
+  if (resultado.branch) console.log(`  Branch: ${resultado.branch}`);
+  if (resultado.mergeRequest) console.log(`  Merge Request: ${resultado.mergeRequest}`);
+}
+
+function imprimirResumoFinal(publicacoes, caminhoSaida) {
+  const totais = new Map();
+  for (const publicacao of publicacoes) {
+    totais.set(publicacao.situacao, (totais.get(publicacao.situacao) || 0) + 1);
+  }
+
+  console.log("Resumo:");
+  if (totais.size === 0) console.log("- Nenhum consumidor precisou de publicação.");
+  for (const [situacao, total] of [...totais.entries()].sort()) {
+    console.log(`- ${situacao}: ${total}`);
+  }
+  console.log(`Resultado salvo em: ${caminhoSaida}`);
+}
+
+async function carregarConsumidoresDoPlano(planoImpacto) {
+  const cadastroConsumidores = await carregarConsumidores();
+  if (!Array.isArray(planoImpacto.consumidoresSelecionados)) {
+    const catalogo = await carregarCatalogo();
+    return selecionarConsumidoresImpactados(
+      catalogo,
+      cadastroConsumidores,
+      planoImpacto,
+    );
+  }
+
+  const consumidoresCadastrados = new Map(
+    cadastroConsumidores.consumers.map((consumidor) => [
+      consumidor.projectPath,
+      consumidor,
+    ]),
+  );
+
+  return planoImpacto.consumidoresSelecionados.map((consumidorPlanejado) => {
+    const consumidorCadastrado = consumidoresCadastrados.get(
+      consumidorPlanejado.projectPath,
+    );
+    if (!consumidorCadastrado) {
+      falhar(`Consumidor do plano não está cadastrado: ${consumidorPlanejado.projectPath}`);
+    }
+
+    const mesmoDestino =
+      consumidorPlanejado.defaultBranch === consumidorCadastrado.defaultBranch;
+    const mesmasSkills =
+      JSON.stringify(consumidorPlanejado.skills) ===
+      JSON.stringify(consumidorCadastrado.skills);
+    if (!mesmoDestino || !mesmasSkills) {
+      falhar(`Consumidor do plano diverge de consumers.json: ${consumidorPlanejado.projectPath}`);
+    }
+
+    return consumidorPlanejado;
+  });
 }
 
 async function executar() {
@@ -373,13 +435,14 @@ async function executar() {
   const commit = opcoes.commit || processo.env.CI_COMMIT_SHA;
   const prefixoBranch = processo.env.QA_SKILLS_BRANCH_PREFIX || "automation/qa-skills-";
   const planoImpacto = await lerJson(caminhoPlano);
-  const cadastroConsumidores = await carregarConsumidores();
-  const consumidores = selecionarConsumidoresImpactados(
-    cadastroConsumidores,
-    planoImpacto,
-  );
+  const consumidores = await carregarConsumidoresDoPlano(planoImpacto);
   gerarNomeBranch(versao, prefixoBranch);
   if (!commit) falhar("Commit da release não informado por --commit ou CI_COMMIT_SHA.");
+  imprimirCabecalho({
+    modo: opcoes.executar ? "execucao" : "simulacao",
+    versao,
+    consumidores,
+  });
 
   if (!opcoes.executar) {
     const resultado = {
@@ -395,7 +458,7 @@ async function executar() {
       }),
     };
     await escreverJson(caminhoSaida, resultado);
-    console.log(JSON.stringify(resultado, null, 2));
+    console.log(`Resultado salvo em: ${caminhoSaida}`);
     return;
   }
 
@@ -413,21 +476,23 @@ async function executar() {
 
   try {
     for (let indice = 0; indice < consumidores.length; indice += 1) {
-      publicacoes.push(
-        await publicarConsumidor({
-          consumidor: consumidores[indice],
-          contextoApi,
-          ambienteGit,
-          diretorioTemporario,
-          nomeBranch,
-          versao,
-          commit,
-          planoImpacto,
-          servidorGitLab,
-          token,
-          indice,
-        }),
-      );
+      const consumidor = consumidores[indice];
+      console.log(`[${indice + 1}/${consumidores.length}] ${consumidor.projectPath}`);
+      const publicacao = await publicarConsumidor({
+        consumidor,
+        contextoApi,
+        ambienteGit,
+        diretorioTemporario,
+        nomeBranch,
+        versao,
+        commit,
+        planoImpacto,
+        servidorGitLab,
+        token,
+        indice,
+      });
+      publicacoes.push(publicacao);
+      imprimirResultadoPublicacao(publicacao);
     }
   } finally {
     await sistemaArquivos.rm(diretorioTemporario, { recursive: true, force: true });
@@ -441,7 +506,7 @@ async function executar() {
     publicacoes,
   };
   await escreverJson(caminhoSaida, resultado);
-  console.log(JSON.stringify(resultado, null, 2));
+  imprimirResumoFinal(publicacoes, caminhoSaida);
 }
 
 const arquivoInvocado = processo.argv[1]

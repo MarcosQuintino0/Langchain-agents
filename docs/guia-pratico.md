@@ -1,49 +1,136 @@
 # Guia prático
 
-Este guia mostra as tarefas que o time realmente precisará executar. Não é necessário entender
-o código do sincronizador para manter uma skill.
+Esta é a página de consulta rápida para tarefas do dia a dia. Cada procedimento indica o que pode
+mudar, quais validações rodar e qual resultado esperar.
 
-## Conceitos principais
+## Antes de qualquer alteração
 
-- **Catálogo central:** este repositório, onde ficam as versões oficiais.
-- **Projeto consumidor:** um projeto de automação que recebe uma ou mais skills.
-- **Dependência:** uma skill necessária para outra funcionar. Por exemplo, `qa-api` precisa de
-  `graphify`.
-- **Sincronizador:** o script que consulta `consumers.json` e faz a cópia correta.
+```powershell
+git switch master
+git pull --ff-only
+git switch -c branchMarcosSkills
+npm ci --no-audit --no-fund
+```
 
-O sincronizador não é uma skill e não é usado pela IA. Ele é apenas uma ferramenta de manutenção
-dos arquivos.
+Use a convenção de branch adotada pelo time. O importante é partir da `master` atualizada e não
+misturar mudanças locais antigas.
 
-## Cadastrar um projeto consumidor
+## Atualizar uma skill existente
 
-O projeto e suas skills são declarados somente no `consumers.json` central:
+Exemplo: melhorar uma regra genérica de `qa-api`.
+
+1. Altere somente `skills/qa-api/...`.
+2. Revise se a mudança também exige atualização da documentação interna da skill.
+3. Rode:
+
+```powershell
+npm run validar
+npm test
+npm run docs:build
+```
+
+4. Confira o diff: nenhuma cópia em projeto consumidor deve ser editada.
+5. Faça commit, push e MR para a `master` central.
+6. Depois do merge, publique a próxima tag SemVer.
+7. Revise os MRs abertos pelo bot.
+
+!!! example "Impacto esperado"
+    Alterar `qa-api` seleciona consumidores de `qa-api` e também de `qa-api-fuzz`, porque fuzzing
+    depende de `qa-api`.
+
+## Corrigir apenas documentação da plataforma
+
+Arquivos dentro de `docs/` explicam a plataforma, mas não são copiados para `.agents/skills`.
+Normalmente essa mudança não abre MR nos consumidores.
+
+```powershell
+npm run docs:build
+```
+
+Se a documentação interna de uma skill mudar, como `skills/qa-api/docs/manual-uso.md`, a skill é
+considerada impactada e os consumidores recebem atualização.
+
+## Adicionar uma skill
+
+1. Crie `skills/<nome>` com pelo menos `SKILL.md`.
+2. Se houver portal próprio, crie `docs/` e `mkdocs.yml` na skill.
+3. Cadastre path e dependências em `catalog.json`.
+4. Adicione a skill ao menu principal do `mkdocs.yml`, se possuir documentação navegável.
+5. Adicione testes de resolução ou validação quando necessário.
+6. Rode validação, testes e build da documentação.
+7. Faça MR central.
+
+Exemplo:
 
 ```json
-{
-  "projectPath": "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
-  "defaultBranch": "develop",
-  "skills": ["qa-api", "qa-api-fuzz"]
+"qa-frontend": {
+  "path": "skills/qa-frontend",
+  "dependencies": []
 }
 ```
 
-Não é necessário criar um arquivo de configuração no projeto consumidor.
+!!! warning "Não copie `qa-api` para começar"
+    Uma nova skill deve representar uma capacidade distinta. Copiar uma skill grande para trocar
+    nomes cria duas fontes que precisarão receber as mesmas correções manualmente.
 
-`defaultBranch` é a branch usada como base da sincronização e como destino do Merge Request.
-No CRM, essa branch é `develop`. Outros projetos podem usar `master` ou `main`, conforme o fluxo
-adotado pelo time.
+## Alterar dependências
 
-Exemplos de seleção:
+Antes de adicionar uma dependência, responda:
 
-- automação de API: `qa-api`;
-- automação de API com fuzzing: `qa-api` e `qa-api-fuzz`;
-- futura automação frontend: `qa-frontend`.
+- a skill realmente não funciona sem ela?
+- a dependência é genérica ou pertence a um produto?
+- a direção está correta?
+- existe risco de ciclo?
 
-As dependências não precisam ser repetidas. Ao selecionar `qa-api-fuzz`, o catálogo inclui
-automaticamente `qa-api` e `graphify`.
+Depois altere `catalog.json` e rode os testes. Mudança no catálogo impacta todas as skills porque
+pode alterar a composição instalada.
 
-## Sincronização manual
+## Cadastrar consumidor
 
-Enquanto a automação do GitLab ainda não existe, a sincronização pode ser testada assim:
+Adicione uma entrada a `consumers.json`:
+
+```json
+{
+  "projectPath": "grupo/projeto-api-automation",
+  "defaultBranch": "develop",
+  "skills": ["qa-api"]
+}
+```
+
+Fora do código, um Owner/Maintainer deve:
+
+1. adicionar `@qa-skills-bot` como `Developer` no consumidor;
+2. confirmar que `develop` existe;
+3. proteger `develop` e exigir MR;
+4. confirmar que a service account pertence a um grupo capaz de acessar o projeto.
+
+O sincronizador inclui `graphify` automaticamente.
+
+## Mudar skills de um consumidor
+
+Exemplo: habilitar fuzzing:
+
+```diff
+- "skills": ["qa-api"]
++ "skills": ["qa-api", "qa-api-fuzz"]
+```
+
+O cálculo compara o cadastro anterior e o atual. Somente esse consumidor será selecionado pela
+mudança de cadastro, além de consumidores afetados por alguma skill alterada na mesma release.
+
+## Mudar a branch de destino
+
+```diff
+- "defaultBranch": "master"
++ "defaultBranch": "develop"
+```
+
+Antes da release, crie `develop` a partir da base correta e proteja-a. O publicador clona a branch
+configurada; ele não combina automaticamente conteúdo de outra branch auxiliar.
+
+## Fazer sincronização local
+
+Use quando estiver desenvolvendo ou investigando sem publicar tag:
 
 ```powershell
 node scripts/sincronizar-skills.mjs sincronizar `
@@ -53,53 +140,26 @@ node scripts/sincronizar-skills.mjs sincronizar `
   --commit local
 ```
 
-O resultado no consumidor será:
+Detalhes e cuidados estão em [Sincronização manual](sincronizacao-manual.md).
 
-```text
-.agents/
-├── skills.lock.json  <- versão e hashes gerados
-└── skills/           <- cópia das skills selecionadas
-```
+## Preparar uma release
 
-O arquivo `skills.lock.json` não deve ser editado manualmente. Ele serve para detectar se a cópia
-foi modificada fora da sincronização.
+1. Confirme que o MR central foi mesclado.
+2. Confirme `master` verde.
+3. Escolha a versão conforme [Releases e versionamento](releases-e-versionamento.md).
+4. Confirme tags `v*` protegidas.
+5. Confirme token e flag de publicação.
+6. Crie a tag a partir da `master`.
+7. Acompanhe os três jobs.
+8. Revise cada MR consumidor.
 
-Para conferir uma sincronização existente:
+## Checklist antes do commit
 
-```powershell
-node scripts/sincronizar-skills.mjs verificar `
-  --consumidor nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress `
-  --projeto C:/automacao-crm/crm-backend-e2e-cypress
-```
-
-## Atualizar uma skill existente
-
-1. Altere somente os arquivos dentro de `skills/<nome-da-skill>/`.
-2. Execute `npm run validar`.
-3. Execute `npm test`.
-4. Abra o Merge Request normalmente.
-
-Uma alteração em uma dependência também impacta quem depende dela. Portanto, uma mudança em
-`graphify` pode atualizar consumidores de `qa-api` e `qa-api-fuzz`.
-
-## Adicionar uma nova skill
-
-1. Crie `skills/<nome-da-skill>/` com seu `SKILL.md`.
-2. Cadastre a skill no `catalog.json`.
-3. Declare suas dependências, se existirem.
-4. Execute `npm run validar` e `npm test`.
-
-Exemplo de cadastro:
-
-```json
-"qa-frontend": {
-  "path": "skills/qa-frontend",
-  "dependencies": []
-}
-```
-
-## O que acontecerá na Fase 3
-
-A pipeline consultará `consumers.json`, encontrará os projetos afetados e abrirá um MR usando a
-identidade técnica criada manualmente no GitLab. Não será necessário editar os consumidores quando
-uma skill receber uma nova versão.
+- [ ] A mudança está no repositório correto.
+- [ ] Nenhum segredo entrou no diff.
+- [ ] Nenhuma cópia gerada foi editada como fonte.
+- [ ] JSON está válido.
+- [ ] `npm run validar` passou.
+- [ ] `npm test` passou.
+- [ ] `mkdocs build --strict` passou.
+- [ ] O impacto esperado está claro na descrição do MR.

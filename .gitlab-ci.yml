@@ -6,31 +6,33 @@ stages:
   - publicar
 
 variables:
-  # A publicação permanece desligada até a configuração manual da service account.
+  # Padrão seguro. A variável configurada no GitLab sobrescreve este valor.
   QA_SKILLS_PUBLISH_ENABLED: "false"
 
 default:
   before_script:
     - npm ci --no-audit --no-fund
 
-validar-skills:
+validar:
   stage: validar
   script:
+    - echo "Validando catálogo, dependências e testes..."
     - npm run validar
     - npm test
 
 calcular-impacto:
   stage: impacto
+  variables:
+    GIT_DEPTH: "0"
   rules:
+    # O plano de impacto só é necessário para releases SemVer.
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
   script:
     - |
-      if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
-        git fetch --tags --force --prune --unshallow
-      else
-        git fetch --tags --force --prune
-      fi
-    - npm run calcular-impacto -- --de "$(git describe --tags --abbrev=0 "${CI_COMMIT_TAG}^" 2>/dev/null || true)" --ate "$CI_COMMIT_TAG"
+      git fetch --tags --force --prune
+      TAG_ANTERIOR="$(git describe --tags --abbrev=0 "${CI_COMMIT_TAG}^" 2>/dev/null || true)"
+      echo "Calculando impacto de ${TAG_ANTERIOR:-início do catálogo} até ${CI_COMMIT_TAG}..."
+      npm run calcular-impacto -- --de "$TAG_ANTERIOR" --ate "$CI_COMMIT_TAG"
   artifacts:
     when: always
     paths:
@@ -43,6 +45,7 @@ publicar-atualizacoes:
     - job: calcular-impacto
       artifacts: true
   rules:
+    # A tag identifica a release; a flag autoriza criar branches e MRs.
     - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/ && $QA_SKILLS_PUBLISH_ENABLED == "true"'
   script:
     - node scripts/publicar-atualizacoes.mjs --executar --plano plano-impacto.json --saida resultado-publicacao.json

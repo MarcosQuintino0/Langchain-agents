@@ -1,0 +1,107 @@
+site_name: QA Agent Skills
+site_description: Portal do catálogo central, sincronização e publicação das skills de Qualidade.
+site_url: https://nexdom.gitlab.io/tecnologia/qualidade/agentes/qa-agent-skills/
+repo_name: qa-agent-skills
+repo_url: https://gitlab.com/nexdom/tecnologia/qualidade/agentes/qa-agent-skills
+edit_uri: -/edit/master/docs/
+
+theme:
+  name: material
+  language: pt-BR
+  icon:
+    logo: material/robot-outline
+    repo: fontawesome/brands/gitlab
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/weather-sunny
+        name: Usar tema escuro
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: cyan
+      toggle:
+        icon: material/weather-night
+        name: Usar tema claro
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.expand
+    - navigation.path
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - search.share
+    - content.code.copy
+    - content.code.annotate
+    - toc.follow
+
+nav:
+  - Comece aqui:
+      - Início: index.md
+      - Primeiros passos: primeiros-passos.md
+      - Conceitos essenciais: conceitos.md
+  - Arquitetura:
+      - Visão completa: arquitetura.md
+      - Repositórios e responsabilidades: repositorios-e-responsabilidades.md
+      - Catálogo e dependências: catalogo-e-dependencias.md
+      - Projetos consumidores: projetos-consumidores.md
+      - Lock, hashes e integridade: integridade-e-lock.md
+  - Operação:
+      - Guia prático: guia-pratico.md
+      - Sincronização manual: sincronizacao-manual.md
+      - Publicação automática: publicacao-automatica.md
+      - Releases e versionamento: releases-e-versionamento.md
+      - Segurança e acessos: seguranca-e-acessos.md
+  - Referência:
+      - Por dentro do sincronizador: entendendo-o-sincronizador.md
+      - Pipeline e cálculo de impacto: pipeline-e-impacto.md
+      - Problemas comuns: resolucao-problemas.md
+      - Glossário: glossario.md
+      - Evolução futura: evolucao-futura.md
+  - Skills:
+      - QA API: '!include ./skills/qa-api/mkdocs.yml'
+      - QA API Fuzz: '!include ./skills/qa-api-fuzz/mkdocs.yml'
+      - Graphify: '!include ./skills/graphify/mkdocs.yml'
+
+plugins:
+  - search
+  - monorepo
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+extra_css:
+  - stylesheets/extra.css
+
+extra_javascript:
+  - https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js
+  - javascripts/mermaid.js
+
+copyright: Mantido pelo time de Qualidade da NEXDOM.
