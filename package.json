@@ -9,7 +9,7 @@
   },
   "scripts": {
     "validar": "node scripts/sincronizar-skills.mjs validar",
-    "test": "node --test tests/sincronizar-skills.test.mjs tests/publicar-atualizacoes.test.mjs tests/criar-release.test.mjs",
+    "test": "node --test tests/criar-release.test.mjs tests/publicar-atualizacoes.test.mjs tests/sincronizar-skills.test.mjs tests/skills/qa-api/assets.test.mjs tests/skills/qa-api/evals.test.mjs tests/skills/qa-api/reindex.test.mjs tests/skills/qa-api/scripts.test.mjs tests/skills/qa-api/structure.test.mjs",
     "docs:serve": "python -m mkdocs serve --open",
     "docs:build": "python -m mkdocs build --strict",
     "calcular-impacto": "node scripts/sincronizar-skills.mjs impacto --saida plano-impacto.json",

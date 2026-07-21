@@ -27,7 +27,8 @@ node scripts/sincronizar-skills.mjs sincronizar `
 ```mermaid
 flowchart TD
     C[Localizar consumidor] --> R[Resolver skills e dependências]
-    R --> T[Copiar para pasta temporária]
+    R --> F[Aplicar exclusões de distribuição]
+    F --> T[Copiar projeção para pasta temporária]
     T --> V{Tudo copiado?}
     V -- Não --> ABORT[Remover temporário e manter destino]
     V -- Sim --> APPLY[Atualizar skills gerenciadas]
@@ -36,6 +37,11 @@ flowchart TD
 ```
 
 O uso da pasta temporária evita deixar uma instalação pela metade quando uma cópia falha.
+Materiais de desenvolvimento declarados no catálogo, como `qa-api/evals/**`, permanecem no
+repositório central e não são criados em `.agents/skills`.
+
+A troca das skills definitivas ocorre uma a uma e não possui rollback transacional. Se o processo
+for interrompido durante essa fase, execute `sincronizar` novamente e depois rode `verificar`.
 
 ## O que é preservado
 

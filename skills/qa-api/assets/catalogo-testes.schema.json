@@ -1,0 +1,150 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Catálogo de testes QA API",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["$schema", "version", "vocabulary", "oracleTypes", "incorporatedChecks", "items", "boundaries", "topologies"],
+  "properties": {
+    "$schema": { "const": "./catalogo-testes.schema.json" },
+    "version": { "const": 1 },
+    "vocabulary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classifications", "priorities", "coverageStatuses"],
+      "properties": {
+        "classifications": { "$ref": "#/$defs/vocabularyEntries" },
+        "priorities": { "$ref": "#/$defs/vocabularyEntries" },
+        "coverageStatuses": {
+          "type": "array",
+          "const": ["aplicavel", "nao-aplicavel", "nao-confirmado"]
+        }
+      }
+    },
+    "oracleTypes": {
+      "type": "array",
+      "minItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "useWhen", "proves", "never"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "useWhen": { "$ref": "#/$defs/text" },
+          "proves": { "$ref": "#/$defs/text" },
+          "never": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "incorporatedChecks": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/incorporatedCheck" }
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/catalogItem" }
+    },
+    "boundaries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["between", "rule", "examples"],
+        "properties": {
+          "between": {
+            "type": "array",
+            "minItems": 2,
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^@[a-z0-9]+(?:-[a-z0-9]+)*$" }
+          },
+          "rule": { "$ref": "#/$defs/text" },
+          "examples": {
+            "type": "array",
+            "minItems": 2,
+            "items": { "$ref": "#/$defs/text" }
+          }
+        }
+      }
+    },
+    "topologies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "signal", "massStrategy", "cleanup"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "signal": { "$ref": "#/$defs/text" },
+          "massStrategy": { "$ref": "#/$defs/text" },
+          "cleanup": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": { "type": "string", "minLength": 8 },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+    "vocabularyEntries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "meaning"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "meaning": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "classification": {
+      "enum": ["essential", "protected-essential", "contractual", "conditional", "risk-based", "contract-or-risk"]
+    },
+    "priority": {
+      "enum": ["required", "required-on-protected", "required-if-confirmed", "when-applicable", "risk-ranked", "confirmed-otherwise-risk-ranked"]
+    },
+    "oracleReferences": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/id" }
+    },
+    "incorporatedCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "label", "classification", "priority", "appliesWhen", "oracleTypes", "coverage"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "label": { "$ref": "#/$defs/text" },
+        "classification": { "$ref": "#/$defs/classification" },
+        "priority": { "$ref": "#/$defs/priority" },
+        "appliesWhen": { "$ref": "#/$defs/text" },
+        "oracleTypes": { "$ref": "#/$defs/oracleReferences" },
+        "coverage": { "$ref": "#/$defs/text" }
+      }
+    },
+    "catalogItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["label", "tag", "constant", "classification", "priority", "appliesWhen", "oracleTypes", "coverage", "incorporates"],
+      "properties": {
+        "label": { "$ref": "#/$defs/text" },
+        "tag": { "type": "string", "pattern": "^@[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "constant": { "type": "string", "pattern": "^CatalogoTags\\.[A-Z][A-Z0-9_]*$" },
+        "classification": { "$ref": "#/$defs/classification" },
+        "priority": { "$ref": "#/$defs/priority" },
+        "appliesWhen": { "$ref": "#/$defs/text" },
+        "oracleTypes": { "$ref": "#/$defs/oracleReferences" },
+        "coverage": { "$ref": "#/$defs/text" },
+        "incorporates": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/id" }
+        }
+      }
+    }
+  }
+}

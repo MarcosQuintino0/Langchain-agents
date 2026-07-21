@@ -25,6 +25,7 @@ flowchart TB
         TESTS[Testes Cypress]
         LOCAL[.agents/skills]
         LOCK[skills.lock.json]
+        CONTEXT[.agents/context]
         CONFIG[Profiles e configuração local]
     end
 
@@ -39,6 +40,7 @@ flowchart TB
     CODE -->|somente leitura e análise| TESTS
     CODE --> GRAPH
     LOCAL --> AI[GitLab Duo / Codex / Claude]
+    CONTEXT --> AI
     GRAPH --> AI
     CONFIG --> AI
     AI --> TESTS
@@ -110,8 +112,12 @@ flowchart LR
     FEATURE --> MR[Merge Request]
     MR -.->|exige decisão humana| TARGET[develop/master]
 
-    BOT -. não pode fazer merge .-> TARGET
+    BOT -. o código não solicita merge .-> TARGET
 ```
+
+O papel `Developer` permite criar a branch e o MR nas configurações esperadas. A garantia de que o
+bot não fará merge combina dois controles: o publicador não possui chamada de merge e a branch de
+destino deve exigir a revisão/aprovação definida no GitLab.
 
 ## Estrutura do repositório central
 
@@ -124,6 +130,7 @@ qa-agent-skills/
 ├── docs/                           # este portal
 ├── scripts/
 │   ├── sincronizar-skills.mjs      # arquivos locais e impacto
+│   ├── criar-release.mjs           # valida versão e cria a tag pela API
 │   └── publicar-atualizacoes.mjs   # Git e API do GitLab
 ├── tests/                          # fixtures isoladas, sem GitLab real
 ├── catalog.json                    # skills e dependências
@@ -131,7 +138,7 @@ qa-agent-skills/
 ├── mkdocs.yml                      # navegação e tema
 ├── requirements-docs.txt           # dependências Python
 ├── package.json                    # comandos Node e versão
-└── .gitlab-ci.yml                  # validar, calcular, liberar e publicar
+└── .gitlab-ci.yml                  # validar, impacto, release e publicar
 ```
 
 ## Decisões arquiteturais

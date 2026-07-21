@@ -1,6 +1,9 @@
-# Evolução futura
+# Roadmap: evolução futura
 
-A distribuição central está pronta. O próximo objetivo mencionado pelo time é identificar APIs sem
+!!! warning "Não implementado"
+    Esta página descreve ideias e critérios, não funcionalidades disponíveis hoje.
+
+A distribuição central está pronta. Um próximo objetivo mencionado pelo time é identificar APIs sem
 testes e ajudar a gerar cobertura. Isso exige guardrails adicionais; não deve ser apenas “deixar a
 IA escrever qualquer teste na pipeline”.
 

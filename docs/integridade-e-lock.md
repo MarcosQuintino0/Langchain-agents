@@ -17,7 +17,15 @@ instalada**, **quais dependências entraram** e **se alguém modificou a cópia*
       "name": "graphify",
       "direct": false,
       "sha256": "fb1c0615...",
-      "files": 9
+      "files": 9,
+      "excluded": []
+    },
+    {
+      "name": "qa-api",
+      "direct": true,
+      "sha256": "2f8920f1...",
+      "files": 42,
+      "excluded": ["evals/**"]
     }
   ]
 }
@@ -32,21 +40,24 @@ instalada**, **quais dependências entraram** e **se alguém modificou a cópia*
 | `direct` | `true` se declarada no consumidor; `false` se veio como dependência. |
 | `sha256` | Impressão digital de paths e conteúdos. |
 | `files` | Quantidade de arquivos usada como verificação adicional. |
+| `excluded` | Paths que existiam na fonte, mas não faziam parte do pacote instalado. |
 
 ## Como o hash é calculado
 
 Para cada skill:
 
-1. lista todos os arquivos recursivamente;
-2. rejeita link simbólico;
-3. ordena os caminhos;
+1. percorre a fonte completa e rejeita links simbólicos, inclusive em áreas excluídas;
+2. aplica `distribution.exclude` para obter a projeção distribuída;
+3. ordena os caminhos dessa projeção;
 4. adiciona caminho relativo e conteúdo ao SHA-256;
 5. normaliza `CRLF` para `LF` em texto UTF-8;
 6. preserva cada byte de arquivos binários.
 
 ```mermaid
 flowchart LR
-    FILES[Arquivos ordenados] --> TYPE{Texto UTF-8?}
+    SOURCE[Fonte completa] --> FILTER[Aplicar exclusões]
+    FILTER --> FILES[Arquivos distribuídos e ordenados]
+    FILES --> TYPE{Texto UTF-8?}
     TYPE -- Sim --> LF[Normalizar CRLF para LF]
     TYPE -- Não --> RAW[Preservar bytes]
     LF --> HASH[SHA-256 de path + conteúdo]
@@ -68,6 +79,10 @@ Depois da normalização: ambos usam LF para o cálculo.
 
 Essa correção não ignora mudanças no texto. Alterar uma letra, adicionar arquivo ou renomear path
 continua mudando o hash.
+
+Uma mudança exclusivamente em `qa-api/evals/**` não muda o hash instalado, porque `evals/**` não faz
+parte da projeção. Alterar a própria lista `excluded`, um asset, uma referência ou um script muda o
+contrato da distribuição e é validado pelo sincronizador.
 
 ## O que acontece com edição manual
 

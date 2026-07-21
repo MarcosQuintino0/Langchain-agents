@@ -1,0 +1,29 @@
+openapi: 3.0.3
+info:
+  title: Search API
+  version: 1.0.0
+paths:
+  /search:
+    post:
+      operationId: search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                filters:
+                  type: object
+                  additionalProperties:
+                    type: string
+      responses:
+        "200":
+          description: Search results
+        "400":
+          description: Invalid search request

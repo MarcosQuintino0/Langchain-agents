@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Erro",
+  "$comment": "Adapte campos e additionalProperties ao contrato aprovado. Use false somente se o contrato for fechado.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["__CONFIRMAR_ERRO_STATUS_FIELD__", "__CONFIRMAR_ERRO_MESSAGE_FIELD__"],
+  "properties": {
+    "__CONFIRMAR_ERRO_STATUS_FIELD__": {
+      "type": "integer"
+    },
+    "__CONFIRMAR_ERRO_MESSAGE_FIELD__": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

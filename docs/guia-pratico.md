@@ -8,7 +8,7 @@ mudar, quais validações rodar e qual resultado esperar.
 ```powershell
 git switch master
 git pull --ff-only
-git switch -c branchMarcosSkills
+git switch -c minha-branch-de-trabalho
 npm ci --no-audit --no-fund
 ```
 
@@ -20,7 +20,8 @@ misturar mudanças locais antigas.
 Exemplo: melhorar uma regra genérica de `qa-api`.
 
 1. Altere somente `skills/qa-api/...`.
-2. Revise se a mudança também exige atualização da documentação interna da skill.
+2. Revise se a mudança também exige atualizar as referências operacionais ou o manual humano em
+   `docs/skills/<nome>/`.
 3. Rode:
 
 ```powershell
@@ -47,31 +48,20 @@ Normalmente essa mudança não abre MR nos consumidores.
 npm run docs:build
 ```
 
-Se a documentação interna de uma skill mudar, como `skills/qa-api/docs/manual-uso.md`, a skill é
+Se uma instrução operacional da skill mudar, como `skills/qa-api/references/criar-testes.md`, a skill é
 considerada impactada e os consumidores recebem atualização.
 
 ## Adicionar uma skill
 
-1. Crie `skills/<nome>` com pelo menos `SKILL.md`.
-2. Se houver portal próprio, crie `docs/` e `mkdocs.yml` na skill.
-3. Cadastre path e dependências em `catalog.json`.
-4. Adicione a skill ao menu principal do `mkdocs.yml`, se possuir documentação navegável.
-5. Adicione testes de resolução ou validação quando necessário.
-6. Rode validação, testes e build da documentação.
-7. Faça MR central.
+Use o guia completo [Adicionar uma nova skill](adicionar-nova-skill.md). Ele separa claramente:
 
-Exemplo:
+- o que é obrigatório para o código validar;
+- o que é o padrão recomendado do projeto;
+- quando alterar `catalog.json` e `consumers.json`;
+- como documentar, testar e excluir materiais que não devem chegar ao consumidor.
 
-```json
-"qa-frontend": {
-  "path": "skills/qa-frontend",
-  "dependencies": []
-}
-```
-
-!!! warning "Não copie `qa-api` para começar"
-    Uma nova skill deve representar uma capacidade distinta. Copiar uma skill grande para trocar
-    nomes cria duas fontes que precisarão receber as mesmas correções manualmente.
+Não copie `qa-api` para trocar nomes. Comece por um `SKILL.md` pequeno e acrescente somente os
+recursos que a nova capacidade realmente precisa.
 
 ## Alterar dependências
 

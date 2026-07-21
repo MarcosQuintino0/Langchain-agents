@@ -16,6 +16,8 @@ import {
   calcularConsumidoresAlterados,
   calcularImpactoDosCaminhos,
   carregarCatalogo,
+  caminhoExcluidoDaDistribuicao,
+  obterExclusoesDistribuicao,
   raizRepositorio,
   resolverSkills,
   sincronizarSkills,
@@ -44,6 +46,30 @@ teste("resolve dependências em ordem estável", async () => {
     "qa-api",
     "qa-api-fuzz",
   ]);
+});
+
+teste("valida uma linguagem pequena e segura de exclusões distribuídas", () => {
+  verificar.deepEqual(
+    obterExclusoesDistribuicao(
+      { distribution: { exclude: ["evals/**", "development-only.txt"] } },
+      "exemplo",
+    ),
+    ["evals/**", "development-only.txt"],
+  );
+  verificar.equal(caminhoExcluidoDaDistribuicao("evals/evals.json", ["evals/**"]), true);
+  verificar.equal(caminhoExcluidoDaDistribuicao("evals", ["evals/**"]), true);
+  verificar.equal(caminhoExcluidoDaDistribuicao("assets/template.js", ["evals/**"]), false);
+
+  for (const padrao of ["../evals/**", "/evals/**", "evals\\**", "evals/*", "SKILL.md"]) {
+    verificar.throws(
+      () => obterExclusoesDistribuicao({ distribution: { exclude: [padrao] } }, "exemplo"),
+      /distribution\.exclude|SKILL\.md/,
+    );
+  }
+  verificar.throws(
+    () => obterExclusoesDistribuicao({ distribution: { exclude: [], typo: true } }, "exemplo"),
+    /campos desconhecidos/,
+  );
 });
 
 teste("rejeita projeto que não está cadastrado como consumidor", async () => {
@@ -77,6 +103,14 @@ teste("sincroniza as skills do consumidor e preserva skill não gerenciada", asy
       "local",
       "utf8",
     );
+    const contextoLocal = caminho.join(
+      raizProjeto,
+      ".agents",
+      "context",
+      "qa-api.md",
+    );
+    await sistemaArquivos.mkdir(caminho.dirname(contextoLocal), { recursive: true });
+    await sistemaArquivos.writeFile(contextoLocal, "contexto-do-produto\n", "utf8");
 
     const primeiraSincronizacao = await sincronizarSkills({
       projetoConsumidor: projetoConsumidorCRM,
@@ -92,7 +126,32 @@ teste("sincroniza as skills do consumidor e preserva skill não gerenciada", asy
       await sistemaArquivos.readFile(caminho.join(skillNaoGerenciada, "SKILL.md"), "utf8"),
       "local",
     );
+    verificar.equal(
+      await sistemaArquivos.readFile(contextoLocal, "utf8"),
+      "contexto-do-produto\n",
+    );
     verificar.equal(primeiraSincronizacao.consumerProject, projetoConsumidorCRM);
+
+    const qaApiInstalada = caminho.join(raizProjeto, ".agents", "skills", "qa-api");
+    await verificar.rejects(
+      () => sistemaArquivos.access(caminho.join(qaApiInstalada, "evals")),
+      { code: "ENOENT" },
+    );
+    await sistemaArquivos.access(caminho.join(qaApiInstalada, "SKILL.md"));
+    await sistemaArquivos.access(caminho.join(qaApiInstalada, "agents", "openai.yaml"));
+    await sistemaArquivos.access(caminho.join(qaApiInstalada, "assets", "catalogo-testes.json"));
+    await sistemaArquivos.access(caminho.join(qaApiInstalada, "references", "criar-testes.md"));
+    await sistemaArquivos.access(caminho.join(qaApiInstalada, "scripts", "qa-check.mjs"));
+    await sistemaArquivos.access(caminho.join(raizRepositorio, "skills", "qa-api", "evals", "evals.json"));
+
+    const qaApiNoLock = primeiraSincronizacao.installed.find((item) => item.name === "qa-api");
+    verificar.deepEqual(qaApiNoLock.excluded, ["evals/**"]);
+    verificar.deepEqual(
+      await calcularHashDiretorio(qaApiInstalada),
+      await calcularHashDiretorio(caminho.join(raizRepositorio, "skills", "qa-api"), {
+        exclusoes: ["evals/**"],
+      }),
+    );
 
     const caminhoLock = caminho.join(raizProjeto, ".agents", "skills.lock.json");
     const primeiroLock = await sistemaArquivos.readFile(caminhoLock, "utf8");
@@ -104,6 +163,10 @@ teste("sincroniza as skills do consumidor e preserva skill não gerenciada", asy
     });
     const segundoLock = await sistemaArquivos.readFile(caminhoLock, "utf8");
     verificar.equal(segundoLock, primeiroLock);
+    verificar.equal(
+      await sistemaArquivos.readFile(contextoLocal, "utf8"),
+      "contexto-do-produto\n",
+    );
     await verificarSincronizacao({ projetoConsumidor: projetoConsumidorCRM, raizProjeto });
   } finally {
     await sistemaArquivos.rm(raizProjeto, { recursive: true, force: true });
@@ -200,6 +263,36 @@ teste("preserva cada byte ao calcular hash de arquivos binários", async () => {
   }
 });
 
+teste("hash da distribuição ignora evals mas reage a arquivos operacionais", async () => {
+  const raizTemporaria = await criarRepositorioTemporario();
+  try {
+    await sistemaArquivos.mkdir(caminho.join(raizTemporaria, "evals"), { recursive: true });
+    await sistemaArquivos.mkdir(caminho.join(raizTemporaria, "assets"), { recursive: true });
+    await sistemaArquivos.writeFile(
+      caminho.join(raizTemporaria, "SKILL.md"),
+      "---\nname: exemplo\ndescription: exemplo\n---\n",
+      "utf8",
+    );
+    await sistemaArquivos.writeFile(caminho.join(raizTemporaria, "evals", "case.json"), "um\n", "utf8");
+    await sistemaArquivos.writeFile(caminho.join(raizTemporaria, "assets", "template.js"), "um\n", "utf8");
+
+    const inicial = await calcularHashDiretorio(raizTemporaria, { exclusoes: ["evals/**"] });
+    await sistemaArquivos.writeFile(caminho.join(raizTemporaria, "evals", "case.json"), "dois\n", "utf8");
+    verificar.deepEqual(
+      await calcularHashDiretorio(raizTemporaria, { exclusoes: ["evals/**"] }),
+      inicial,
+    );
+
+    await sistemaArquivos.writeFile(caminho.join(raizTemporaria, "assets", "template.js"), "dois\n", "utf8");
+    verificar.notDeepEqual(
+      await calcularHashDiretorio(raizTemporaria, { exclusoes: ["evals/**"] }),
+      inicial,
+    );
+  } finally {
+    await sistemaArquivos.rm(raizTemporaria, { recursive: true, force: true });
+  }
+});
+
 teste("propaga impacto pelas dependências e ignora documentação", async () => {
   const catalogo = await carregarCatalogo();
   verificar.deepEqual(calcularImpactoDosCaminhos(catalogo, ["skills/graphify/SKILL.md"]), {
@@ -212,6 +305,22 @@ teste("propaga impacto pelas dependências e ignora documentação", async () =>
     skillsAlteradas: [],
     skillsImpactadas: [],
   });
+  verificar.deepEqual(
+    calcularImpactoDosCaminhos(catalogo, ["skills/qa-api/evals/files/project-001/package.json"]),
+    {
+      afetaTodas: false,
+      skillsAlteradas: [],
+      skillsImpactadas: [],
+    },
+  );
+  verificar.deepEqual(
+    calcularImpactoDosCaminhos(catalogo, ["skills/qa-api/assets/catalogo-testes.json"]),
+    {
+      afetaTodas: false,
+      skillsAlteradas: ["qa-api"],
+      skillsImpactadas: ["qa-api", "qa-api-fuzz"],
+    },
+  );
 });
 
 teste("identifica somente consumidores novos ou modificados", () => {

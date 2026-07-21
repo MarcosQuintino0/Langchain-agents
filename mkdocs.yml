@@ -46,26 +46,36 @@ nav:
       - Início: index.md
       - Primeiros passos: primeiros-passos.md
       - Conceitos essenciais: conceitos.md
-  - Arquitetura:
-      - Visão completa: arquitetura.md
-      - Repositórios e responsabilidades: repositorios-e-responsabilidades.md
-      - Catálogo e dependências: catalogo-e-dependencias.md
-      - Projetos consumidores: projetos-consumidores.md
-      - Lock, hashes e integridade: integridade-e-lock.md
-  - Operação:
+  - Criar e manter skills:
+      - Adicionar uma nova skill: adicionar-nova-skill.md
       - Guia prático: guia-pratico.md
+      - Catálogo e dependências: catalogo-e-dependencias.md
+      - Contexto local dos produtos: contexto-local-dos-produtos.md
+      - Projetos consumidores: projetos-consumidores.md
+  - QA API:
+      - Visão geral: skills/qa-api/index.md
+      - Instalação e configuração: skills/qa-api/configuracao.md
+      - Como funciona: skills/qa-api/como-funciona.md
+      - Como usar: skills/qa-api/como-usar.md
+      - Graphify e reindexação: skills/qa-api/graphify.md
+      - Cobertura e validação: skills/qa-api/cobertura.md
+      - Problemas comuns: skills/qa-api/problemas-comuns.md
+  - Releases e distribuição:
       - Sincronização manual: sincronizacao-manual.md
-      - Publicação automática: publicacao-automatica.md
       - Releases e versionamento: releases-e-versionamento.md
-      - Segurança e acessos: seguranca-e-acessos.md
-  - Referência:
-      - Por dentro do sincronizador: entendendo-o-sincronizador.md
+      - Publicação automática: publicacao-automatica.md
       - Pipeline e cálculo de impacto: pipeline-e-impacto.md
+      - Segurança e acessos: seguranca-e-acessos.md
+  - Por dentro do projeto:
+      - Visão da arquitetura: arquitetura.md
+      - Repositórios e responsabilidades: repositorios-e-responsabilidades.md
+      - Por dentro do sincronizador: entendendo-o-sincronizador.md
+      - Lock, hashes e integridade: integridade-e-lock.md
+  - Ajuda e referência:
       - Problemas comuns: resolucao-problemas.md
       - Glossário: glossario.md
-      - Evolução futura: evolucao-futura.md
-  - Skills:
-      - QA API: '!include ./skills/qa-api/mkdocs.yml'
+      - Roadmap (não implementado): evolucao-futura.md
+  - Outras skills:
       - QA API Fuzz: '!include ./skills/qa-api-fuzz/mkdocs.yml'
       - Graphify: '!include ./skills/graphify/mkdocs.yml'
 

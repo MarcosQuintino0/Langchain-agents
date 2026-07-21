@@ -1,67 +1,57 @@
 ---
 name: qa-api
-description: Cria, revisa, prepara e analisa testes de API Cypress seguindo o padrão corporativo de qualidade, usando Graphify como mapa obrigatório do backend. Use quando o usuário pedir para preparar um projeto Cypress para testes de API, criar/refatorar/revisar suítes de API, rodar ou validar o reindex do backend, gerar qa:cobertura, ou analisar reports de execução de APIs.
+description: Preparar projetos, criar ou ampliar suítes, corrigir ou refatorar testes existentes, revisar testes e analisar execuções de APIs com Cypress segundo o padrão corporativo de QA. Usar para testes funcionais e de segurança baseados em contrato confirmado; usar Graphify quando criação, ampliação ou investigação depender da implementação real. Inclui reindexação e cobertura estática. Não usar para fuzzing ou property-based testing (usar qa-api-fuzz), testes de carga/performance, testes de UI ou automação não baseada em Cypress.
 ---
 
-# Skill: QA API
+# QA API
 
-Use esta skill para trabalhar com testes de API Cypress em projetos consumidores.
+Executar somente o fluxo pedido e carregar apenas as referências indicadas para ele.
 
-## Fluxo oficial
+## Carregar o contexto do consumidor
 
-1. **Preparar projeto**: use `agents/api-preparador.md`.
-   - O agente deve analisar, configurar, instalar dependências de teste autorizadas, criar a base comum Cypress/API e executar validações quando possível.
-   - Não crie suítes de APIs específicas nessa etapa.
-2. **Criar ou refatorar testes**: use `agents/api-criador.md`.
-   - Antes de implementar, valide Graphify e monte a matriz endpoint x cenário.
-   - Use `pattern/08-checklist-qualidade.md` como gate de qualidade.
-   - Ao final, gere `qa:cobertura` quando o ambiente permitir.
-3. **Revisar testes existentes**: use `agents/api-revisor.md`.
-   - Revise força das assertions, cobertura, segurança, persistência, cleanup, JSDoc e lacunas.
-   - Ao final, gere `qa:cobertura` quando o ambiente permitir.
-4. **Analisar execução/report**: use `agents/api-analisador.md`.
-   - Aceite `cypress/logs/report.json` como evidência observada.
-   - Entregue problemas numerados e evidências.
+- Determinar a raiz do projeto consumidor antes de rotear a tarefa. Não confundir a raiz do projeto com a raiz desta skill.
+- Verificar se existe `.agents/context/qa-api.md` na raiz do consumidor. Se existir, ler o arquivo integralmente antes de planejar, analisar ou editar; se não existir, continuar normalmente com as regras genéricas.
+- Usar o contexto local para especializar alvos, comandos, autenticação, organização, fontes aprovadas e regras confirmadas do produto sem copiar essas peculiaridades para a skill genérica.
+- Não tratar uma afirmação local sem fonte como contrato confirmado. Manter a lacuna explícita até existir evidência aprovada.
+- Não permitir que o contexto local enfraqueça as invariantes desta skill. Se houver conflito entre contexto local, contrato aprovado e regra corporativa, não escolher silenciosamente: registrar o conflito e pedir decisão quando ele bloquear o trabalho.
 
-## Graphify obrigatório
+## Rotear a tarefa
 
-Antes de criar ou refatorar testes oficiais, verifique no projeto consumidor:
+- **Preparar um projeto**: ler `references/preparar-projeto.md` e `references/descobrir-backend.md`.
+- **Criar testes, ampliar cobertura ou fazer refatoração que exija descobrir a implementação**: ler `references/criar-testes.md`, `references/descobrir-backend.md` e `references/selecionar-cenarios.md`. Ler as referências condicionais abaixo somente quando se aplicarem.
+- **Revisar ou corrigir testes existentes**: ler `references/revisar-testes.md`, `references/validar-respostas.md` e `references/organizar-codigo.md`. Correções estreitas, explicitamente autorizadas, podem usar um contrato local aprovado e completo sem Graphify; ler `references/descobrir-backend.md` se uma expectativa material continuar não resolvida. Se a mudança acrescentar endpoint, cenário ou cobertura, ou exigir descoberta da implementação, migrar para o fluxo de criação.
+- **Analisar execução ou report**: ler `references/analisar-execucao.md`. Ler `references/descobrir-backend.md` somente quando a classificação depender da implementação.
+- **Validar cobertura estática**: executar `node <skill-root>/scripts/qa-check.mjs`; gerar a matriz e o relatório com `node <skill-root>/scripts/qa-report.mjs` quando pedidos. Usar aliases do projeto somente após confirmar que apontam para esses scripts.
+- **Validar o índice do backend**: executar `node <skill-root>/scripts/qa-reindex.mjs --check`. Regenerar o índice sem `--check` somente em preparo/criação e quando a alteração estiver autorizada; usar alias do projeto apenas se estiver comprovado.
 
-- `.agents/state/qa-api/graphify-out/graph.json`
-- `.agents/state/qa-api/backend-graph.lock.json`
+Referências condicionais:
 
-Use `.agents/state/qa-api/graphify-out/GRAPH_REPORT.md` apenas como complemento quando existir.
-Use `.agents/state/qa-api/graphify-out/graph.html` apenas como mapa visual humano; ele não bloqueia a criação de testes.
+- Ler `references/validar-respostas.md` ao implementar ou avaliar assertions.
+- Ler `references/seguranca-e-dados.md` para endpoints protegidos, mutações, dados sensíveis ou estado compartilhado.
+- Ler `references/organizar-codigo.md` ao criar ou alterar a estrutura Cypress.
+- Ler `references/documentar-contrato.md` ao criar ou revisar JSDoc, tags ou rastreabilidade.
 
-Se grafo ou lock estiverem ausentes/desatualizados, execute `npm run qa:reindex` quando o ambiente permitir. Pare e peça ação manual somente quando:
+## Preservar as invariantes
 
-- o comando não puder ser executado;
-- o script `qa:reindex` não existir e o caminho do backend não puder ser inferido;
-- Graphify ou a versão travada falhar por problema externo;
-- o usuário tiver pedido explicitamente para não alterar/executar nada.
+- Não inventar rota, payload, campo, regra, status, mensagem, autenticação, permissão, massa ou cleanup.
+- Separar expectativa normativa de evidência da implementação. Tratar OpenAPI aprovado e regras aprovadas como contrato; usar backend e respostas observadas para explicar a implementação. Sinalizar conflitos sem redefinir a expectativa para acompanhar um defeito.
+- Usar Graphify como mapa estrutural, nunca como contrato final.
+- Manter o teste afirmando o comportamento correto quando houver defeito. Adicionar `@bug` somente após execução real ou evidência documentada; não enfraquecer a assertion para obter verde.
+- Não registrar nem expor token, cookie, senha, header de autorização ou outro segredo.
+- Registrar, antes das assertions, todo recurso identificável após uma tentativa de criação, inclusive comportamento inesperado, e restaurar estado global alterado.
+- Não interpretar um pedido de revisão ou análise como autorização para editar arquivos.
 
-O lock deve conter `backendRoot` ou `backendRootAbsolute`. Use esse caminho para abrir o backend real.
-Graphify é um mapa estrutural, não o contrato final.
+## Usar os recursos reutilizáveis
 
-## Arquivos de referência
+- Ler `assets/cypress-base/template-manifest.json`: no preparo usar somente `preparationFiles`; na criação combinar `resourceCreationFiles` e cenários aplicáveis. Respeitar dependências condicionais e não deixar placeholders sem resolver.
+- Tratar `assets/catalogo-testes.json` como fonte canônica de categorias, prioridades, oráculos, fronteiras, topologias e `CatalogoTags`; respeitar seu schema local.
+- Resolver os caminhos a partir da raiz desta skill e consultar `node <skill-root>/scripts/qa-check.mjs --help`, `node <skill-root>/scripts/qa-report.mjs --help` ou `node <skill-root>/scripts/qa-reindex.mjs --help` antes de improvisar comandos complexos.
+- Preferir scripts determinísticos às inspeções manuais que eles já cobrem.
 
-- `agents/backend-index.md`: regras de Graphify, lock e reindex.
-- `pattern/api-pattern.md`: fonte central das regras de qualidade.
-- `pattern/08-checklist-qualidade.md`: checklist comum para criação e revisão.
-- `templates/api-templates.md`: índice dos templates técnicos. Leia somente os templates aplicáveis.
-- `docs/prompts.md`: prompts curtos recomendados ao usuário.
-- `docs/manual-uso.md`: manual humano de instalação e uso.
+## Concluir o trabalho
 
-## Regras inegociáveis
-
-- Não invente contrato, payload, regra, status, mensagem ou permissão.
-- Sempre confirme o contrato no backend real ou em fonte aprovada.
-- Não use Graphify como contrato final.
-- Não crie `mapeamento-api.md` nem `mapeamento-api.json`.
-- Não mascare defeito para fazer teste passar.
-- Não exponha token, cookie, senha, Authorization ou credenciais em logs, reports, cURL ou chamados.
-- Centralize os caminhos relativos confirmados em `support/api/rotas.js`; `_support/api.js` deve importar esse catálogo, sem declarar `PATH` nem repetir caminhos `/...`.
-- Durante o preparo, pode instalar dependências de teste e criar a base comum autorizada.
-- Fora do preparo, não altere autenticação, schemas compartilhados, configurações sensíveis ou dependências sem autorização.
-- Use `qa:cobertura` como relatório oficial estático das suítes geradas ou revisadas.
-- Não crie nem exija ferramentas legadas como `cy:log`, `relatorio-cobertura` ou `relatorio-execucao`.
+1. Executar os testes do projeto que estiverem no escopo e forem seguros no ambiente atual.
+2. Executar `qa-check` sobre as suítes criadas ou revisadas.
+3. Gerar o relatório estático quando houver specs suficientes.
+4. Informar arquivos alterados, verificações executadas, lacunas contratuais e itens não executados.
+5. Não declarar cobertura ou conformidade enquanto `qa-check` tiver violações `error` ou o relatório tiver achados `high` não resolvidos.

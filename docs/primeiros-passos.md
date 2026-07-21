@@ -1,43 +1,28 @@
 # Primeiros passos
 
-Este roteiro prepara a máquina e confirma que catálogo, testes e documentação funcionam. Os
-comandos desta página não publicam tags, não abrem MRs em consumidores e não acessam APIs de
-produto.
+Este roteiro é para quem acabou de chegar. Ao final, você terá o projeto validado e saberá onde
+alterar uma skill sem precisar entender o sincronizador por dentro.
 
-## 1. Pré-requisitos
+Os comandos desta página não criam tag, não chamam API de produto e não abrem Merge Request.
 
-Você precisa de:
+## 1. Confira as ferramentas
 
-| Ferramenta | Uso |
-| --- | --- |
-| Git | Histórico, comparação entre tags e envio das branches. |
-| Node.js 20 ou superior | Sincronizador, publicador, validações e testes. |
-| npm | Instalação determinística das dependências Node. |
-| Python 3.10 ou superior | MkDocs e portal local. |
+| Ferramenta | Mínimo usado pelo projeto | Para que serve |
+| --- | --- | --- |
+| Git | versão compatível com o GitLab da empresa | Histórico, comparação e branches. |
+| Node.js | 20 ou superior | Scripts e testes; a CI usa Node 22. |
+| npm | fornecido com Node.js | Instalação exata pelo `package-lock.json`. |
+| Python | 3.10 ou superior | Portal MkDocs e Graphify. |
 
-Confirme no terminal:
+```powershell
+git --version
+node --version
+npm --version
+python --version
+```
 
-=== "PowerShell"
-
-    ```powershell
-    git --version
-    node --version
-    npm --version
-    python --version
-    ```
-
-=== "Bash"
-
-    ```bash
-    git --version
-    node --version
-    npm --version
-    python --version
-    ```
-
-!!! tip "Se o PowerShell bloquear o npm"
-    Os exemplos usam o comando padrão `npm`. Em máquinas que bloqueiam `npm.ps1`, use `npm.cmd`
-    como fallback, conforme a página de [problemas comuns](resolucao-problemas.md).
+Se o PowerShell bloquear `npm.ps1`, use `npm.cmd` no lugar de `npm`. Não é necessário alterar a
+política global da máquina.
 
 ## 2. Instale as dependências
 
@@ -48,10 +33,10 @@ npm ci --no-audit --no-fund
 python -m pip install -r requirements-docs.txt
 ```
 
-`npm ci` respeita exatamente o `package-lock.json`. O segundo comando instala MkDocs Material e o
-plugin usado para incorporar as páginas das próprias skills ao menu.
+`npm ci` usa exatamente as versões do lock. O comando Python instala apenas o portal de
+documentação.
 
-## 3. Rode as validações seguras
+## 3. Valide o projeto
 
 ```powershell
 npm run validar
@@ -59,49 +44,49 @@ npm test
 npm run docs:build
 ```
 
-O resultado esperado inclui:
+| Comando | O que confirma |
+| --- | --- |
+| `npm run validar` | Catálogo, nomes, paths, dependências, exclusões, consumidores e `SKILL.md`. |
+| `npm test` | Sincronização, hashes, impacto, release, publicador e contratos das skills. |
+| `npm run docs:build` | Menu, links, Markdown e configuração do MkDocs em modo estrito. |
 
-```text
-Catálogo válido: 3 skills e 1 consumidor(es).
-tests ... pass
-Documentation built ...
-```
+O número de skills e consumidores pode mudar. Considere sucesso quando os comandos terminarem sem
+erro; não dependa de uma contagem copiada nesta página.
 
-| Comando | O que verifica | Altera projeto consumidor? |
-| --- | --- | --- |
-| `npm run validar` | JSON, dependências, paths, nomes e `SKILL.md`. | Não. |
-| `npm test` | Sincronização, segurança, hashes, impacto e publicador em fixtures. | Não. |
-| `npm run docs:build` | Navegação, links, Markdown e configuração MkDocs. | Não. |
-
-## 4. Abra o portal localmente
+## 4. Abra o portal
 
 ```powershell
 npm run docs:serve
 ```
 
-O navegador abre automaticamente em
-`http://127.0.0.1:8000/tecnologia/qualidade/agentes/qa-agent-skills/`. O servidor observa mudanças:
-ao salvar um Markdown, a página é recarregada automaticamente.
+O MkDocs abre o navegador e recarrega a página quando um Markdown é salvo. Esse servidor é local;
+ele não publica o site no GitLab Pages.
 
-!!! warning "O servidor é local"
-    `mkdocs serve` serve apenas para revisão. Ele não publica a documentação no GitLab Pages e não
-    deve ser exposto como serviço da empresa.
+## 5. Entenda o mínimo antes de editar
 
-## 5. Faça uma leitura orientada
+```text
+skills/<nome>/        fonte editável da skill
+catalog.json          cadastro e dependências
+consumers.json        projetos que recebem as skills
+docs/                 explicação para pessoas
+```
 
-Uma boa ordem para entender sem se perder é:
+Nunca edite `.agents/skills/<nome>` de um consumidor como se fosse a origem. Essa pasta é uma cópia
+gerenciada e pode ser substituída na próxima sincronização.
 
-1. [Conceitos essenciais](conceitos.md);
-2. [Arquitetura](arquitetura.md);
-3. [Catálogo e dependências](catalogo-e-dependencias.md);
-4. [Projetos consumidores](projetos-consumidores.md);
-5. [Publicação automática](publicacao-automatica.md).
+## 6. Escolha a tarefa
 
-## Checklist de máquina pronta
+- Para melhorar uma skill existente, use o [Guia prático](guia-pratico.md).
+- Para criar `qa-frontend` ou outra capacidade, use [Adicionar uma nova skill](adicionar-nova-skill.md).
+- Para entender e usar a `qa-api`, abra o [Guia da QA API](skills/qa-api/index.md).
+- Para publicar uma versão, leia [Releases e versionamento](releases-e-versionamento.md).
 
-- [ ] `node --version` atende ao mínimo do `package.json`.
-- [ ] `npm ci` termina sem alterar o lock.
-- [ ] `npm run validar` reconhece catálogo e consumidores.
-- [ ] todos os testes passam.
-- [ ] `mkdocs build --strict` termina sem warning.
-- [ ] o portal abre com tema claro e escuro.
+## Checklist de ambiente pronto
+
+- [ ] Node atende ao mínimo do `package.json`.
+- [ ] `npm ci` terminou sem erro.
+- [ ] `npm run validar` passou.
+- [ ] `npm test` passou.
+- [ ] `npm run docs:build` passou sem warning.
+- [ ] o portal abriu no navegador.
+- [ ] você sabe a diferença entre `catalog.json` e `consumers.json`.

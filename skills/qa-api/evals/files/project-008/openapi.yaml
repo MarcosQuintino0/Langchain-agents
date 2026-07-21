@@ -1,0 +1,38 @@
+openapi: 3.0.3
+info:
+  title: Invoices API
+  version: 2.0.0
+paths:
+  /invoices:
+    post:
+      operationId: createInvoice
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [customerId, amount]
+              properties:
+                customerId:
+                  type: string
+                amount:
+                  type: number
+                  exclusiveMinimum: 0
+      responses:
+        "201":
+          description: Invoice created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, customerId, amount]
+                properties:
+                  id:
+                    type: string
+                  customerId:
+                    type: string
+                  amount:
+                    type: number
+        "400":
+          description: Invalid invoice

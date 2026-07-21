@@ -93,4 +93,5 @@ consumidores.
 | Desenvolvedor | Conforme política | Leitura ou colaboração | Escrita |
 
 A service account não deve ser `Owner` nem `Maintainer` no consumidor. Ela precisa criar branch e
-MR; nada além disso.
+MR. A configuração da branch de destino deve impedir push direto e preservar a revisão humana; o
+publicador não executa merge.

@@ -90,6 +90,66 @@ function validarNome(nome, descricao) {
   if (!/^[a-z0-9-]{1,63}$/.test(nome)) falhar(`${descricao} inválido: ${nome}`);
 }
 
+function normalizarExclusoes(exclusoes, descricao) {
+  if (!Array.isArray(exclusoes)) falhar(`${descricao} deve ser uma lista.`);
+
+  const normalizadas = exclusoes.map((padrao, indice) => {
+    if (typeof padrao !== "string" || !padrao.trim()) {
+      falhar(`${descricao}[${indice}] deve ser um caminho relativo não vazio.`);
+    }
+    if (padrao !== padrao.trim() || padrao.includes("\\") || caminho.posix.isAbsolute(padrao)) {
+      falhar(`${descricao}[${indice}] deve usar caminho POSIX relativo: ${padrao}`);
+    }
+
+    const base = padrao.endsWith("/**") ? padrao.slice(0, -3) : padrao;
+    const segmentos = base.split("/");
+    if (
+      !base ||
+      segmentos.some((segmento) => !segmento || segmento === "." || segmento === "..") ||
+      /[*?\[\]]/.test(base) ||
+      (!padrao.endsWith("/**") && /[*?\[\]]/.test(padrao))
+    ) {
+      falhar(`${descricao}[${indice}] possui padrão inválido: ${padrao}`);
+    }
+    return padrao;
+  });
+
+  if (new Set(normalizadas).size !== normalizadas.length) {
+    falhar(`${descricao} não pode conter padrões duplicados.`);
+  }
+  if (caminhoExcluidoDaDistribuicao("SKILL.md", normalizadas)) {
+    falhar(`${descricao} não pode excluir o arquivo obrigatório SKILL.md.`);
+  }
+  return normalizadas;
+}
+
+/** Retorna e valida os caminhos que existem apenas no repositório-fonte da skill. */
+export function obterExclusoesDistribuicao(cadastro, nome = "skill") {
+  const distribuicao = cadastro?.distribution;
+  if (distribuicao === undefined) return [];
+  if (!distribuicao || typeof distribuicao !== "object" || Array.isArray(distribuicao)) {
+    falhar(`distribution inválido em ${nome}.`);
+  }
+  const chavesDesconhecidas = Object.keys(distribuicao).filter((chave) => chave !== "exclude");
+  if (chavesDesconhecidas.length > 0) {
+    falhar(`distribution de ${nome} possui campos desconhecidos: ${chavesDesconhecidas.join(", ")}.`);
+  }
+  return normalizarExclusoes(distribuicao.exclude ?? [], `distribution.exclude de ${nome}`);
+}
+
+/**
+ * Compara um caminho POSIX relativo com exclusões exatas ou de subárvore (`pasta/**`).
+ * Não há glob genérico: manter a linguagem pequena evita correspondências surpreendentes.
+ */
+export function caminhoExcluidoDaDistribuicao(caminhoRelativo, exclusoes) {
+  const relativo = String(caminhoRelativo).replaceAll("\\", "/").replace(/^\.\//, "");
+  return exclusoes.some((padrao) => {
+    if (!padrao.endsWith("/**")) return relativo === padrao;
+    const prefixo = padrao.slice(0, -3);
+    return relativo === prefixo || relativo.startsWith(`${prefixo}/`);
+  });
+}
+
 /**
  * Lê apenas os campos simples do cabeçalho YAML de um SKILL.md.
  * Não usamos um parser YAML completo porque a validação precisa somente de
@@ -199,8 +259,7 @@ export async function validarRepositorio(raiz = raizRepositorio) {
       falhar(`Nome ${cabecalho.name} em ${arquivoSkill} difere do catálogo ${nome}.`);
     }
 
-    // O cálculo do hash percorre todos os arquivos e rejeita links simbólicos.
-    await calcularHashDiretorio(diretorioSkill);
+    await prepararProjecaoDistribuicao(diretorioSkill, cadastro, nome);
   }
 
   // Resolver cada skill isoladamente valida dependências ausentes e ciclos.
@@ -230,7 +289,7 @@ export async function validarRepositorio(raiz = raizRepositorio) {
   };
 }
 
-async function listarArquivos(raiz) {
+async function listarArquivos(raiz, { exclusoes = [] } = {}) {
   const arquivos = [];
 
   async function percorrer(diretorioAtual) {
@@ -239,6 +298,8 @@ async function listarArquivos(raiz) {
 
     for (const item of itens) {
       const caminhoAbsoluto = caminho.join(diretorioAtual, item.name);
+      const caminhoRelativo = caminho.relative(raiz, caminhoAbsoluto).replaceAll("\\", "/");
+      if (caminhoExcluidoDaDistribuicao(caminhoRelativo, exclusoes)) continue;
       if (item.isSymbolicLink()) {
         falhar(`Links simbólicos não são permitidos em skills: ${caminhoAbsoluto}`);
       }
@@ -255,9 +316,10 @@ async function listarArquivos(raiz) {
  * Gera um hash determinístico de todos os nomes e conteúdos de uma pasta.
  * Ordenar os caminhos garante o mesmo resultado no Windows e no Linux.
  */
-export async function calcularHashDiretorio(raiz) {
+export async function calcularHashDiretorio(raiz, { exclusoes = [] } = {}) {
+  const exclusoesNormalizadas = normalizarExclusoes(exclusoes, "Exclusões do hash");
   const hash = criarHash("sha256");
-  const arquivos = await listarArquivos(raiz);
+  const arquivos = await listarArquivos(raiz, { exclusoes: exclusoesNormalizadas });
 
   for (const arquivo of arquivos) {
     const caminhoRelativo = caminho.relative(raiz, arquivo).replaceAll("\\", "/");
@@ -269,6 +331,52 @@ export async function calcularHashDiretorio(raiz) {
   }
 
   return { sha256: hash.digest("hex"), quantidadeArquivos: arquivos.length };
+}
+
+async function prepararProjecaoDistribuicao(diretorioSkill, cadastro, nome) {
+  const exclusoes = obterExclusoesDistribuicao(cadastro, nome);
+
+  // A leitura sem filtro rejeita links simbólicos inclusive em conteúdo só de desenvolvimento.
+  const arquivosFonte = await listarArquivos(diretorioSkill);
+  const relativosFonte = arquivosFonte.map((arquivo) =>
+    caminho.relative(diretorioSkill, arquivo).replaceAll("\\", "/"),
+  );
+  for (const padrao of exclusoes) {
+    if (!relativosFonte.some((relativo) => caminhoExcluidoDaDistribuicao(relativo, [padrao]))) {
+      falhar(`distribution.exclude de ${nome} não corresponde a nenhum arquivo: ${padrao}.`);
+    }
+  }
+
+  return {
+    exclusoes,
+    hash: await calcularHashDiretorio(diretorioSkill, { exclusoes }),
+  };
+}
+
+async function copiarDistribuicaoSkill({ origem, destino, cadastro, nome }) {
+  const { exclusoes, hash: hashEsperado } = await prepararProjecaoDistribuicao(
+    origem,
+    cadastro,
+    nome,
+  );
+  await sistemaArquivos.cp(origem, destino, {
+    recursive: true,
+    force: false,
+    errorOnExist: true,
+    filter: (fonte) => {
+      const relativo = caminho.relative(origem, fonte).replaceAll("\\", "/");
+      return !relativo || !caminhoExcluidoDaDistribuicao(relativo, exclusoes);
+    },
+  });
+
+  const hashCopiado = await calcularHashDiretorio(destino);
+  if (
+    hashCopiado.sha256 !== hashEsperado.sha256 ||
+    hashCopiado.quantidadeArquivos !== hashEsperado.quantidadeArquivos
+  ) {
+    falhar(`Cópia distribuível de ${nome} diverge da projeção declarada no catálogo.`);
+  }
+  return { exclusoes, hash: hashCopiado };
 }
 
 /**
@@ -365,6 +473,7 @@ export async function sincronizarSkills({
   );
   await sistemaArquivos.rm(diretorioTemporario, { recursive: true, force: true });
   await sistemaArquivos.mkdir(diretorioTemporario, { recursive: true });
+  const distribuicoesPreparadas = new Map();
 
   try {
     // Prepara todas as novas cópias antes de alterar a pasta definitiva.
@@ -374,10 +483,13 @@ export async function sincronizarSkills({
         catalogo.skills[nome].path,
         `Path da skill ${nome}`,
       );
-      await sistemaArquivos.cp(origem, caminho.join(diretorioTemporario, nome), {
-        recursive: true,
-        errorOnExist: true,
+      const distribuicao = await copiarDistribuicaoSkill({
+        origem,
+        destino: caminho.join(diretorioTemporario, nome),
+        cadastro: catalogo.skills[nome],
+        nome,
       });
+      distribuicoesPreparadas.set(nome, distribuicao);
     }
 
     await sistemaArquivos.mkdir(diretorioSkills, { recursive: true });
@@ -406,11 +518,20 @@ export async function sincronizarSkills({
   const skillsInstaladas = [];
   for (const nome of skillsResolvidas) {
     const resumoHash = await calcularHashDiretorio(caminho.join(diretorioSkills, nome));
+    const distribuicao = distribuicoesPreparadas.get(nome);
+    if (
+      !distribuicao ||
+      distribuicao.hash.sha256 !== resumoHash.sha256 ||
+      distribuicao.hash.quantidadeArquivos !== resumoHash.quantidadeArquivos
+    ) {
+      falhar(`Skill ${nome} divergiu entre a preparação e a instalação.`);
+    }
     skillsInstaladas.push({
       name: nome,
       direct: skillsDiretas.has(nome),
       sha256: resumoHash.sha256,
       files: resumoHash.quantidadeArquivos,
+      excluded: [...distribuicao.exclusoes],
     });
   }
 
@@ -463,6 +584,14 @@ export async function verificarSincronizacao({
   }
 
   for (const item of lock.installed) {
+    const exclusoesEsperadas = obterExclusoesDistribuicao(catalogo.skills[item.name], item.name);
+    const exclusoesRegistradas = normalizarExclusoes(
+      item.excluded ?? [],
+      `Exclusões do lock para ${item.name}`,
+    );
+    if (JSON.stringify(exclusoesRegistradas) !== JSON.stringify(exclusoesEsperadas)) {
+      falhar(`Projeção distribuída de ${item.name} difere do catálogo; sincronize novamente.`);
+    }
     const diretorioSkill = caminho.join(
       caminho.resolve(raizProjeto),
       ".agents",
@@ -511,7 +640,12 @@ export function calcularImpactoDosCaminhos(catalogo, caminhosAlterados) {
     const caminhoNormalizado = caminhoOriginal.replaceAll("\\", "/");
     const correspondencia = caminhoNormalizado.match(/^skills\/([^/]+)\//);
     if (correspondencia && catalogo.skills[correspondencia[1]]) {
-      skillsAlteradasDiretamente.add(correspondencia[1]);
+      const nome = correspondencia[1];
+      const relativoSkill = caminhoNormalizado.slice(`skills/${nome}/`.length);
+      const exclusoes = obterExclusoesDistribuicao(catalogo.skills[nome], nome);
+      if (!caminhoExcluidoDaDistribuicao(relativoSkill, exclusoes)) {
+        skillsAlteradasDiretamente.add(nome);
+      }
     }
 
     // Mudar o catálogo ou o sincronizador pode alterar o resultado de qualquer skill.

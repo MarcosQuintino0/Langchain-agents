@@ -11,6 +11,145 @@ import {
 } from "./profile-contract.mjs";
 
 const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete", "head", "options"]);
+const QA_API_HTTP_METHODS = new Set([...HTTP_METHODS].map((method) => method.toUpperCase()));
+const QA_API_PLACEHOLDER = /__CONFIRMAR_[A-Z0-9_]+__/;
+const QA_API_REPORT_VERSIONS = new Set(["1.0.0", "2.0.0"]);
+
+function normalizeQaApiPath(apiPath) {
+  return String(apiPath || "").replace(/:([A-Za-z_][A-Za-z0-9_]*)\b/g, "{$1}");
+}
+
+function qaApiReportProblems(report) {
+  if (!report || typeof report !== "object" || Array.isArray(report)) {
+    return ["report: raiz deve ser um objeto JSON"];
+  }
+  const problems = [];
+  if (report.schemaVersion !== undefined && !QA_API_REPORT_VERSIONS.has(report.schemaVersion)) {
+    problems.push(`schemaVersion: versão não suportada (${String(report.schemaVersion)})`);
+  }
+  const validateEndpoint = (method, apiPath, source) => {
+    const rawMethod = String(method || "");
+    const normalizedPath = normalizeQaApiPath(apiPath);
+    let valid = true;
+    if (!QA_API_HTTP_METHODS.has(rawMethod) || rawMethod !== rawMethod.toUpperCase()) {
+      problems.push(`${source}: método inválido ou não normalizado`);
+      valid = false;
+    }
+    if (!normalizedPath.startsWith("/") || /\s/.test(normalizedPath)) {
+      problems.push(`${source}: path deve começar com / e não conter espaços`);
+      valid = false;
+    }
+    if (QA_API_PLACEHOLDER.test(`${rawMethod} ${normalizedPath}`)) {
+      problems.push(`${source}: placeholder não resolvido`);
+      valid = false;
+    }
+    return valid ? { method: rawMethod, path: normalizedPath, key: `${rawMethod} ${normalizedPath}` } : null;
+  };
+  const requireSameEndpoints = (actual, expected, source) => {
+    const actualKeys = actual.map((endpoint) => endpoint.key);
+    const expectedKeys = expected.map((endpoint) => endpoint.key);
+    if (new Set(actualKeys).size !== actualKeys.length) problems.push(`${source}: endpoint duplicado`);
+    if (
+      actualKeys.length !== expectedKeys.length ||
+      [...actualKeys].sort().some((key, index) => key !== [...expectedKeys].sort()[index])
+    ) {
+      problems.push(`${source}: endpoints divergem de contract.endpoints`);
+    }
+  };
+
+  const contractDocument = report.contract && typeof report.contract === "object" && !Array.isArray(report.contract)
+    ? report.contract
+    : {};
+  if (contractDocument !== report.contract) problems.push("contract: deve ser um objeto");
+  const contractEndpoints = [];
+  const rawContractEndpoints = contractDocument.endpoints;
+  if (!Array.isArray(rawContractEndpoints) || rawContractEndpoints.length === 0) {
+    problems.push("contract.endpoints: lista ausente ou vazia");
+  }
+  for (const [index, raw] of (rawContractEndpoints || []).entries()) {
+    const endpoint = parseEndpoint(raw);
+    if (!endpoint) problems.push(`contract.endpoints[${index}]: formato inválido`);
+    else {
+      const validated = validateEndpoint(endpoint.method, endpoint.path, `contract.endpoints[${index}]`);
+      if (validated) contractEndpoints.push(validated);
+    }
+  }
+  if (new Set(contractEndpoints.map((endpoint) => endpoint.key)).size !== contractEndpoints.length) {
+    problems.push("contract.endpoints: endpoint duplicado");
+  }
+
+  const coverageDocument = report.coverage && typeof report.coverage === "object" && !Array.isArray(report.coverage)
+    ? report.coverage
+    : {};
+  if (report.coverage !== undefined && coverageDocument !== report.coverage) {
+    problems.push("coverage: deve ser um objeto");
+  }
+  const coveragePresent = Object.hasOwn(coverageDocument, "coverageByEndpoint");
+  const coverageEndpoints = [];
+  if (coveragePresent && !Array.isArray(coverageDocument.coverageByEndpoint)) {
+    problems.push("coverage.coverageByEndpoint: deve ser uma lista");
+  }
+  for (const [index, endpoint] of (Array.isArray(coverageDocument.coverageByEndpoint)
+    ? coverageDocument.coverageByEndpoint
+    : []).entries()) {
+    const source = `coverage.coverageByEndpoint[${index}]`;
+    const validated = validateEndpoint(endpoint?.method, endpoint?.path, source);
+    if (validated) {
+      coverageEndpoints.push(validated);
+      if (endpoint?.endpoint !== undefined) {
+        const endpointLabel = parseEndpoint(endpoint.endpoint);
+        if (!endpointLabel || `${endpointLabel.method} ${endpointLabel.path}` !== validated.key) {
+          problems.push(`${source}: campo endpoint diverge de method/path`);
+        }
+      }
+    }
+  }
+  if (coveragePresent) requireSameEndpoints(coverageEndpoints, contractEndpoints, "coverage.coverageByEndpoint");
+
+  const matrixPresent = Object.hasOwn(coverageDocument, "endpointMatrix");
+  const matrixEndpoints = [];
+  if (matrixPresent && !Array.isArray(coverageDocument.endpointMatrix)) {
+    problems.push("coverage.endpointMatrix: deve ser uma lista");
+  }
+  for (const [index, item] of (Array.isArray(coverageDocument.endpointMatrix)
+    ? coverageDocument.endpointMatrix
+    : []).entries()) {
+    const source = `coverage.endpointMatrix[${index}]`;
+    const parsed = item?.endpoint ? parseEndpoint(item.endpoint) : validateEndpoint(item?.method, item?.path, source);
+    if (!parsed) {
+      if (item?.endpoint) problems.push(`${source}: endpoint inválido`);
+      continue;
+    }
+    const validated = item?.endpoint ? validateEndpoint(parsed.method, parsed.path, source) : parsed;
+    if (validated) matrixEndpoints.push(validated);
+  }
+  if (matrixPresent) requireSameEndpoints(matrixEndpoints, contractEndpoints, "coverage.endpointMatrix");
+  if (matrixPresent && coveragePresent) requireSameEndpoints(matrixEndpoints, coverageEndpoints, "coverage.endpointMatrix");
+
+  const rawRules = contractDocument.rules;
+  if (rawRules !== undefined && !Array.isArray(rawRules)) problems.push("contract.rules: deve ser uma lista");
+  for (const [index, rule] of (Array.isArray(rawRules) ? rawRules : []).entries()) {
+    const source = `contract.rules[${index}]`;
+    if (QA_API_PLACEHOLDER.test(JSON.stringify(rule))) problems.push(`${source}: placeholder não resolvido`);
+    const operation = String(rule?.operation || "");
+    if (!QA_API_HTTP_METHODS.has(operation) || operation !== operation.toUpperCase()) {
+      problems.push(`${source}: operation ausente, inválida ou não normalizada`);
+      continue;
+    }
+    const candidates = contractEndpoints.filter((endpoint) => endpoint.method === operation);
+    if (candidates.length === 0) problems.push(`${source}: operation não existe em contract.endpoints`);
+    if (rule?.endpoint) {
+      const normalizedRulePath = normalizeQaApiPath(rule.endpoint);
+      if (!normalizedRulePath.startsWith("/")) problems.push(`${source}: endpoint deve começar com /`);
+      else if (!candidates.some((endpoint) => endpoint.path === normalizedRulePath)) {
+        problems.push(`${source}: endpoint não corresponde a contract.endpoints`);
+      }
+    } else if (candidates.length > 1) {
+      problems.push(`${source}: endpoint obrigatório para operation ambígua`);
+    }
+  }
+  return [...new Set(problems)];
+}
 
 export function emptyProfile({ api, baseUrl = "", environment = "unknown", source }) {
   return {
@@ -46,7 +185,9 @@ export function sanitizeOperationId(value) {
 
 export function parseEndpoint(value) {
   const match = /^\s*([A-Z]+)\s+(.+?)\s*$/.exec(String(value || ""));
-  return match ? { method: match[1], path: match[2] } : null;
+  return match
+    ? { method: match[1], path: normalizeQaApiPath(match[2]) }
+    : null;
 }
 
 export function resolveRef(document, value, seen = new Set()) {
@@ -295,7 +436,7 @@ function fieldSchema(field, sourceFile, { required = false } = {}) {
 function ruleApplies(rule, endpoint) {
   if (rule.endpoint)
     return (
-      rule.endpoint === endpoint.path && (!rule.operation || rule.operation === endpoint.method)
+      normalizeQaApiPath(rule.endpoint) === endpoint.path && (!rule.operation || rule.operation === endpoint.method)
     );
   return !rule.operation || rule.operation === endpoint.method;
 }
@@ -357,6 +498,7 @@ export async function buildProfileFromQaApi({
     api,
     "coverage.json",
   );
+  const reportLogicalPath = toPosix(path.relative(projectRoot, reportPath));
   const reportExists = await exists(reportPath);
   const profile = emptyProfile({
     api,
@@ -368,7 +510,7 @@ export async function buildProfileFromQaApi({
         ? [
             {
               type: "qa-api",
-              path: toPosix(path.relative(projectRoot, reportPath)),
+              path: reportLogicalPath,
               note: "Scaffold; revisar no backend real.",
             },
           ]
@@ -386,11 +528,32 @@ export async function buildProfileFromQaApi({
   }
 
   const report = await readJson(reportPath);
+  const reportProblems = qaApiReportProblems(report);
+  if (report?.valid === false || report?.consumable === false || reportProblems.length) {
+    const violationCodes = [
+      ...new Set(
+        (Array.isArray(report?.violations) ? report.violations : [])
+          .map((item) => String(item?.code || "").trim())
+          .filter(Boolean),
+      ),
+    ].sort();
+    profile.gaps = [
+      {
+        code: "qa-api-coverage-invalid",
+        message:
+          "coverage.json da qa-api está marcado como não consumível; corrija as violações e gere o relatório novamente.",
+        ...((violationCodes.length || reportProblems.length)
+          ? { evidence: [...violationCodes.map((code) => `violation:${code}`), ...reportProblems] }
+          : {}),
+      },
+    ];
+    return profile;
+  }
   const matrix = report.coverage?.coverageByEndpoint || [];
   const endpoints = matrix.length
     ? matrix.map((item) => ({
         method: item.method,
-        path: item.path,
+        path: String(item.path || "").replace(/:([A-Za-z_][A-Za-z0-9_]*)\b/g, "{$1}"),
         evidence: item.evidence || [],
         confidence: item.confidence,
       }))
@@ -404,7 +567,7 @@ export async function buildProfileFromQaApi({
   const businessErrorSchema = await findExactSchemaReference(projectRoot, "erro");
 
   for (const endpoint of endpoints) {
-    const ref = `qa-api:${report.contract?.sourceFile || reportPath}#${endpoint.method} ${endpoint.path}`;
+    const ref = `qa-api:${report.contract?.sourceFile || reportLogicalPath}#${endpoint.method} ${endpoint.path}`;
     const evidence = [
       makeEvidence({
         type: "qa-api",

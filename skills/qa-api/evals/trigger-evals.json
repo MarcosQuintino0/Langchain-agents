@@ -1,0 +1,82 @@
+{
+  "skill_name": "qa-api",
+  "trigger_evals": [
+    {
+      "id": "trigger-001",
+      "category": "carga-performance",
+      "prompt": "Monte um teste de carga com k6 para medir p95 e throughput do POST /checkout com 500 usuários virtuais.",
+      "should_trigger": false,
+      "reason": "Testes de carga e performance estão fora do escopo da qa-api."
+    },
+    {
+      "id": "trigger-002",
+      "category": "interface-usuario",
+      "prompt": "Crie uma suíte Cypress que abra a tela de login, preencha o formulário e valide as mensagens visuais.",
+      "should_trigger": false,
+      "reason": "O uso de Cypress, sozinho, não basta: o pedido é de UI, não de API."
+    },
+    {
+      "id": "trigger-003",
+      "category": "automacao-nao-cypress",
+      "prompt": "Converta esta collection Postman em testes de API no Playwright e mantenha a execução no runner atual.",
+      "should_trigger": false,
+      "reason": "A solicitação exige automação de API não baseada em Cypress."
+    },
+    {
+      "id": "trigger-004",
+      "category": "pergunta-generica",
+      "prompt": "Qual é a diferença entre PUT e PATCH em uma API REST?",
+      "should_trigger": false,
+      "reason": "Uma pergunta conceitual genérica não requer o workflow corporativo de testes."
+    },
+    {
+      "id": "trigger-005",
+      "category": "backend",
+      "prompt": "Corrija o controller Node que está devolvendo 500 ao criar um usuário e adicione a migration necessária.",
+      "should_trigger": false,
+      "reason": "O pedido é para corrigir a implementação do backend, não criar ou avaliar testes Cypress de API."
+    },
+    {
+      "id": "trigger-006",
+      "category": "revisao-api-cypress",
+      "prompt": "Essas specs Cypress chamam a API diretamente e quase sempre ficam verdes. Revise a qualidade delas sem alterar os arquivos.",
+      "should_trigger": true,
+      "reason": "Revisão somente leitura de testes Cypress de API é um fluxo central da qa-api."
+    },
+    {
+      "id": "trigger-007",
+      "category": "analise-report",
+      "prompt": "Tenho o JSON do último run de testes Cypress de API. Analise as falhas, evidências e lacunas sem abrir chamado.",
+      "should_trigger": true,
+      "reason": "Análise de execução e report de testes Cypress de API pertence à qa-api."
+    },
+    {
+      "id": "trigger-008",
+      "category": "preparacao-projeto",
+      "prompt": "Prepare este repositório Cypress vazio para começarmos testes funcionais de API, sem inventar endpoints.",
+      "should_trigger": true,
+      "reason": "Preparação de projeto para testes Cypress de API é responsabilidade da qa-api."
+    },
+    {
+      "id": "trigger-009",
+      "category": "refatoracao-api-cypress",
+      "prompt": "Refatore a suíte Cypress de API de pedidos para centralizar rotas, fortalecer assertions e garantir cleanup.",
+      "should_trigger": true,
+      "reason": "Refatoração estrutural e comportamental de suíte Cypress de API deve acionar a qa-api."
+    },
+    {
+      "id": "trigger-010",
+      "category": "cobertura-reindexacao",
+      "prompt": "Valide a cobertura estática das specs Cypress de API e confirme se o índice Graphify do backend está atualizado.",
+      "should_trigger": true,
+      "reason": "Cobertura estática e validação do índice Graphify são fluxos explícitos da qa-api."
+    },
+    {
+      "id": "trigger-011",
+      "category": "fuzz-property-based",
+      "prompt": "Gere centenas de payloads por property-based testing para encontrar anomalias neste endpoint e produza casos reproduzíveis.",
+      "should_trigger": false,
+      "reason": "Fuzzing investigativo e property-based testing devem ser encaminhados para qa-api-fuzz."
+    }
+  ]
+}

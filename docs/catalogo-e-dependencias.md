@@ -1,7 +1,8 @@
 # Catálogo e dependências
 
-`catalog.json` é o mapa oficial das skills. Ele informa caminho e dependências, mas não decide quais
-projetos receberão cada skill — essa decisão fica em `consumers.json`.
+`catalog.json` é o mapa oficial das skills. Ele informa caminho, dependências e projeção de
+distribuição, mas não decide quais projetos receberão cada skill — essa decisão fica em
+`consumers.json`.
 
 ## Formato atual
 
@@ -16,7 +17,10 @@ projetos receberão cada skill — essa decisão fica em `consumers.json`.
     },
     "qa-api": {
       "path": "skills/qa-api",
-      "dependencies": ["graphify"]
+      "dependencies": ["graphify"],
+      "distribution": {
+        "exclude": ["evals/**"]
+      }
     },
     "qa-api-fuzz": {
       "path": "skills/qa-api-fuzz",
@@ -44,6 +48,26 @@ flowchart LR
 | `qa-api-fuzz` | `graphify`, `qa-api`, `qa-api-fuzz` |
 
 O consumidor não repete dependências. Declarar `qa-api-fuzz` já inclui a cadeia necessária.
+
+## Fonte e distribuição
+
+Uma skill pode conter materiais úteis somente para desenvolvimento central. A propriedade opcional
+`distribution.exclude` remove esses caminhos do pacote instalado sem apagá-los da fonte:
+
+```text
+skills/qa-api/evals/**                      permanece no catálogo e na CI
+.agents/skills/qa-api/evals/**              não é criado no consumidor
+.agents/skills/qa-api/assets/**             continua distribuído
+```
+
+Os padrões aceitos são caminhos POSIX exatos, como `development-only.json`, ou uma subárvore
+terminada em `/**`, como `evals/**`. Globs genéricos, paths absolutos, `..`, barras invertidas,
+duplicações e exclusão de `SKILL.md` são rejeitados. Cada padrão também precisa corresponder a pelo
+menos um arquivo real, evitando configurações que pareçam funcionar mas tenham erro de digitação.
+
+O sincronizador calcula o hash da mesma projeção usada na cópia e registra a lista `excluded` no
+`skills.lock.json`. Assim, a verificação confirma tanto os bytes instalados quanto a regra de
+empacotamento usada.
 
 ## Como a resolução funciona
 
@@ -73,14 +97,16 @@ Dependência também influencia distribuição. Se `graphify` muda, tudo que dep
 | Arquivo alterado | Skills impactadas |
 | --- | --- |
 | `skills/qa-api-fuzz/...` | `qa-api-fuzz` |
-| `skills/qa-api/...` | `qa-api`, `qa-api-fuzz` |
+| Arquivo distribuível em `skills/qa-api/...` | `qa-api`, `qa-api-fuzz` |
+| `skills/qa-api/evals/...` | Nenhuma; permanece somente na CI central |
 | `skills/graphify/...` | `graphify`, `qa-api`, `qa-api-fuzz` |
 | `catalog.json` | Todas |
 | Sincronizador central | Todas, pois o resultado gerado pode mudar |
 
 ## Adicionar uma skill
 
-Exemplo futuro de frontend:
+O procedimento completo está em [Adicionar uma nova skill](adicionar-nova-skill.md). Exemplo de
+frontend:
 
 ```json
 "qa-frontend": {
@@ -94,10 +120,13 @@ Checklist mínimo:
 - [ ] diretório `skills/qa-frontend` existe;
 - [ ] existe `SKILL.md` válido;
 - [ ] dependências estão cadastradas;
+- [ ] arquivos exclusivos de desenvolvimento estão declarados em `distribution.exclude`;
+- [ ] nenhuma exclusão remove `SKILL.md` ou recurso necessário em runtime;
 - [ ] não há ciclo;
 - [ ] `npm run validar` passa;
 - [ ] `npm test` passa;
-- [ ] documentação da skill está navegável, se possuir `mkdocs.yml`.
+- [ ] documentação humana foi criada em `docs/skills/qa-frontend/` e adicionada ao `mkdocs.yml` da raiz;
+- [ ] `npm run docs:build` passa em modo estrito.
 
 ## Exemplos de erro detectado
 
@@ -124,3 +153,11 @@ Checklist mínimo:
     ```
 
     Paths que saem da raiz e links simbólicos são rejeitados.
+
+=== "Exclusão inválida"
+
+    ```json
+    "distribution": { "exclude": ["../evals/**"] }
+    ```
+
+    Exclusões só podem apontar para caminhos relativos dentro da própria skill.

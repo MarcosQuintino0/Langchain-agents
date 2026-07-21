@@ -1,0 +1,141 @@
+openapi: 3.1.0
+info:
+  title: Notes API
+  version: 1.0.0
+paths:
+  /notes:
+    post:
+      operationId: createNote
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateNote"
+      responses:
+        "201":
+          description: Note created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "400":
+          description: Invalid note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ValidationError"
+    get:
+      operationId: listNotes
+      parameters:
+        - in: query
+          name: externalKey
+          required: false
+          schema:
+            type: string
+            minLength: 1
+      responses:
+        "200":
+          description: Notes matching the filter
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Note"
+  /notes/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: string
+          minLength: 1
+    get:
+      operationId: getNote
+      responses:
+        "200":
+          description: Existing note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Note"
+        "404":
+          description: Note not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+    delete:
+      operationId: deleteNote
+      responses:
+        "204":
+          description: Note deleted
+        "404":
+          description: Note already absent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotFoundError"
+components:
+  schemas:
+    CreateNote:
+      type: object
+      additionalProperties: false
+      required:
+        - title
+        - externalKey
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        externalKey:
+          type: string
+          minLength: 1
+    Note:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - externalKey
+      properties:
+        id:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+        externalKey:
+          type: string
+          minLength: 1
+    ValidationError:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - TITLE_REQUIRED
+        message:
+          type: string
+          minLength: 1
+    NotFoundError:
+      type: object
+      additionalProperties: false
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          enum:
+            - NOTE_NOT_FOUND
+        message:
+          type: string
+          minLength: 1

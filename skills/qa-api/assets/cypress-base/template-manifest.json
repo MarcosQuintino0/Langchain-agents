@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "copyRoot": "cypress",
+  "catalogSource": "../catalogo-testes.json",
+  "derivedFiles": {
+    "cypress/support/tags.js": "../catalogo-testes.json"
+  },
+  "requiredDevDependencies": [
+    "ajv",
+    "ajv-formats"
+  ],
+  "runtimeRequirements": {
+    "cypress": ">=15.10.0",
+    "allowCypressEnv": false,
+    "sensitiveConfiguration": "fornecer credenciais, tokens e URLs por cy.env(); não usar Cypress.env()"
+  },
+  "adaptationPoints": [
+    {
+      "files": ["cypress/support/api/profile.js"],
+      "mustAdapt": "nomes das variáveis lidas por cy.env, autenticação, status exatos, envelope de erro e paginação"
+    },
+    {
+      "files": ["cypress/support/api/rotas.js"],
+      "mustAdapt": "paths relativos confirmados pelo contrato ou backend"
+    },
+    {
+      "files": ["cypress/fixtures/schemas/*.schema.json"],
+      "mustAdapt": "nomes e tipos de campos, obrigatoriedade, formatos e abertura ou fechamento do contrato"
+    },
+    {
+      "files": [
+        "cypress/e2e/apis/recurso/_support/payload.js",
+        "cypress/e2e/apis/recurso/_support/asserts.js",
+        "cypress/e2e/apis/recurso/*.cy.js"
+      ],
+      "mustAdapt": "nome do recurso, DTO, campos de negócio, mensagens exatas e regras confirmadas"
+    }
+  ],
+  "requiredTextPlaceholders": [
+    "__CONFIRMAR_AUTHENTICATION__",
+    "__CONFIRMAR_CAMPO_ID__",
+    "__CONFIRMAR_CAMPO_VALIDACAO__",
+    "__CONFIRMAR_CONDICAO_RECURSO_INEXISTENTE__",
+    "__CONFIRMAR_ERRO_ITEM_FIELD__",
+    "__CONFIRMAR_ERRO_ITEM_MESSAGE_FIELD__",
+    "__CONFIRMAR_ERRO_MESSAGE_FIELD__",
+    "__CONFIRMAR_ERRO_STATUS_FIELD__",
+    "__CONFIRMAR_ERROS_FIELD__",
+    "__CONFIRMAR_ID_CONTRATO__",
+    "__CONFIRMAR_NOME_PRODUTO__",
+    "__CONFIRMAR_ROTA_RECURSOS__",
+    "__CONFIRMAR_ROTA_LISTAGEM__",
+    "__CONFIRMAR_ROTA_BUSCA_POR_CHAVE__",
+    "__CONFIRMAR_ID_INEXISTENTE__",
+    "__CONFIRMAR_MENSAGEM_RECURSO_INEXISTENTE__",
+    "__CONFIRMAR_MENSAGEM_VALIDACAO__",
+    "__CONFIRMAR_RECURSO_ID_FIELD__",
+    "__CONFIRMAR_RECURSO_NEGOCIO_FIELD__",
+    "__CONFIRMAR_RECURSO_VALIDACAO_FIELD__",
+    "__CONFIRMAR_REGRA_OBRIGATORIEDADE__",
+    "__CONFIRMAR_REGRA_RECURSO_INEXISTENTE__",
+    "__CONFIRMAR_VALOR_VALIDO_CAMPO_VALIDACAO__"
+  ],
+  "profileConfirmationGroups": [
+    {
+      "when": "o schema e os helpers genéricos do recurso forem mantidos",
+      "fields": [
+        "auth.enabled",
+        "recurso.idField",
+        "recurso.businessField",
+        "recurso.validationField"
+      ]
+    },
+    {
+      "when": "auth.enabled for true",
+      "fields": [
+        "auth.loginMethod",
+        "auth.loginPath",
+        "auth.userField",
+        "auth.passwordField",
+        "auth.headerName",
+        "auth.scheme",
+        "auth.tokenBodyPath",
+        "status.login"
+      ]
+    },
+    {
+      "when": "cenários de criação forem mantidos",
+      "fields": ["status.criar"]
+    },
+    {
+      "when": "cenários de consulta individual forem mantidos",
+      "fields": ["status.buscar"]
+    },
+    {
+      "when": "escritas com cleanup forem mantidas",
+      "fields": ["status.excluir"]
+    },
+    {
+      "when": "oráculos de recurso inexistente forem mantidos",
+      "fields": ["status.recursoInexistente", "erro.statusField", "erro.messageField"]
+    },
+    {
+      "when": "o cenário de atualização for mantido",
+      "fields": ["status.atualizar"]
+    },
+    {
+      "when": "paginação por número de página com total e tamanho numéricos estiver confirmada; não usar para cursor ou links",
+      "fields": [
+        "status.listar",
+        "paginacao.tipo",
+        "paginacao.itemsKey",
+        "paginacao.totalKey",
+        "paginacao.sizeKey",
+        "paginacao.pageKey"
+      ]
+    },
+    {
+      "when": "validação estruturada de campo for mantida",
+      "fields": [
+        "status.validacao",
+        "erro.errorsField",
+        "erro.errorField",
+        "erro.errorMessageField"
+      ]
+    },
+    {
+      "when": "cenários de autenticação forem mantidos",
+      "fields": ["status.semAutenticacao", "status.credencialInvalida"]
+    },
+    {
+      "when": "cenários com usuário sem permissão forem mantidos",
+      "fields": ["status.semPermissao"]
+    }
+  ],
+  "contractBindings": [
+    {
+      "placeholder": "__CONFIRMAR_ERRO_STATUS_FIELD__",
+      "profileField": "erro.statusField",
+      "schemaFiles": ["cypress/fixtures/schemas/erro.schema.json", "cypress/fixtures/schemas/erro-validacao.schema.json"]
+    },
+    {
+      "placeholder": "__CONFIRMAR_ERRO_MESSAGE_FIELD__",
+      "profileField": "erro.messageField",
+      "schemaFiles": ["cypress/fixtures/schemas/erro.schema.json", "cypress/fixtures/schemas/erro-validacao.schema.json"]
+    },
+    {
+      "placeholder": "__CONFIRMAR_ERROS_FIELD__",
+      "profileField": "erro.errorsField",
+      "schemaFiles": ["cypress/fixtures/schemas/erro-validacao.schema.json"]
+    },
+    {
+      "placeholder": "__CONFIRMAR_ERRO_ITEM_FIELD__",
+      "profileField": "erro.errorField",
+      "schemaFiles": ["cypress/fixtures/schemas/erro-validacao.schema.json"]
+    },
+    {
+      "placeholder": "__CONFIRMAR_ERRO_ITEM_MESSAGE_FIELD__",
+      "profileField": "erro.errorMessageField",
+      "schemaFiles": ["cypress/fixtures/schemas/erro-validacao.schema.json"]
+    },
+    {
+      "placeholder": "__CONFIRMAR_RECURSO_ID_FIELD__",
+      "profileField": "recurso.idField",
+      "schemaFiles": ["cypress/fixtures/schemas/recurso.schema.json"]
+    },
+    {
+      "placeholder": "__CONFIRMAR_RECURSO_NEGOCIO_FIELD__",
+      "profileField": "recurso.businessField",
+      "schemaFiles": ["cypress/fixtures/schemas/recurso.schema.json"]
+    },
+    {
+      "placeholder": "__CONFIRMAR_RECURSO_VALIDACAO_FIELD__",
+      "profileField": "recurso.validationField",
+      "schemaFiles": ["cypress/fixtures/schemas/recurso.schema.json"]
+    }
+  ],
+  "preparationFiles": [
+    "cypress/support/api/profile.js",
+    "cypress/support/api/request-logger.api.js",
+    "cypress/support/api/auth.api.js",
+    "cypress/support/api/client.js",
+    "cypress/support/api/schema.js",
+    "cypress/support/api/asserts.base.js",
+    "cypress/support/assertions/error.assertions.js",
+    "cypress/support/tags.js"
+  ],
+  "resourceCreationFiles": [
+    "cypress/support/api/rotas.js",
+    "cypress/fixtures/schemas/recurso.schema.json",
+    "cypress/e2e/apis/recurso/_support/api.js",
+    "cypress/e2e/apis/recurso/_support/payload.js",
+    "cypress/e2e/apis/recurso/_support/helpers.js",
+    "cypress/e2e/apis/recurso/_support/proveniencia.js",
+    "cypress/e2e/apis/recurso/_support/asserts.js"
+  ],
+  "conditionalFiles": [
+    {
+      "path": "cypress/fixtures/schemas/erro.schema.json",
+      "when": "houver cenário com erro JSON contratual"
+    },
+    {
+      "path": "cypress/support/assertions/pagination.assertions.js",
+      "when": "o recurso possuir paginação por número de página confirmada, com total, tamanho e página numéricos; para cursor/links use outro helper"
+    },
+    {
+      "path": "cypress/fixtures/schemas/erro-validacao.schema.json",
+      "when": "o contrato possuir erro estruturado de campo"
+    },
+    {
+      "path": "cypress/e2e/apis/recurso/crud.cy.js",
+      "when": "as operações CRUD correspondentes existirem; remova cenários de operações ausentes",
+      "dependsOn": ["cypress/fixtures/schemas/erro.schema.json"]
+    },
+    {
+      "path": "cypress/e2e/apis/recurso/paginacao.cy.js",
+      "when": "o recurso possuir paginação por número de página confirmada, com total, tamanho e página numéricos; para cursor/links use outro cenário",
+      "dependsOn": ["cypress/support/assertions/pagination.assertions.js"]
+    },
+    {
+      "path": "cypress/e2e/apis/recurso/validacoes.cy.js",
+      "when": "houver regras de validação com erro estruturado de campo confirmadas",
+      "dependsOn": [
+        "cypress/fixtures/schemas/erro.schema.json",
+        "cypress/fixtures/schemas/erro-validacao.schema.json"
+      ]
+    },
+    {
+      "path": "cypress/e2e/apis/recurso/seguranca.cy.js",
+      "when": "o recurso for protegido e existir oráculo determinístico de não persistência; mantenha autorização somente com credencial sem permissão confirmada",
+      "dependsOn": ["cypress/fixtures/schemas/erro.schema.json"]
+    }
+  ],
+  "conditionalScenarios": [
+    {
+      "file": "cypress/e2e/apis/recurso/crud.cy.js",
+      "scenario": "criação persistida",
+      "when": "a resposta de criação possuir corpo com identificador; caso contrário, adapte o oráculo ao Location ou contrato real"
+    },
+    {
+      "file": "cypress/e2e/apis/recurso/crud.cy.js",
+      "scenario": "atualização persistida",
+      "when": "a atualização retornar corpo compatível com o schema; caso contrário, valide apenas a resposta contratual e confirme o estado via GET"
+    },
+    {
+      "file": "cypress/e2e/apis/recurso/crud.cy.js",
+      "scenario": "exclusão e ausência",
+      "when": "a reconsulta do recurso ausente retornar o erro JSON e o status confirmados; adapte para corpo vazio ou outro oráculo aprovado"
+    },
+    {
+      "file": "cypress/e2e/apis/recurso/seguranca.cy.js",
+      "scenario": "integridade de criação negada",
+      "when": "existir consulta determinística autorizada capaz de provar a não persistência"
+    },
+    {
+      "file": "cypress/e2e/apis/recurso/validacoes.cy.js",
+      "scenario": "integridade de escrita rejeitada por validação",
+      "when": "existir consulta determinística autorizada e contrato de ausência capazes de provar a não persistência; sem esse oráculo, não use este asset"
+    }
+  ]
+}

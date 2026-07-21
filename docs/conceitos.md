@@ -12,6 +12,19 @@ analisar contrato e backend e como criar testes Cypress de API.
 Uma skill não é executada sozinha pela pipeline. Ela é conteúdo que fica disponível dentro do
 projeto onde a IA trabalha.
 
+### Partes comuns de uma skill
+
+| Parte | Significado |
+| --- | --- |
+| `SKILL.md` | Entrada e roteamento da capacidade. |
+| `references/` | Instruções detalhadas carregadas quando um fluxo precisa delas. |
+| `assets/` | Templates, schemas e outros arquivos usados na saída. |
+| `scripts/` | Ferramentas determinísticas executáveis. |
+| `evals/` | Cenários e fixtures para avaliar regressões da skill. |
+| `agents/openai.yaml` | Nome, resumo e prompt inicial da interface. |
+
+Nem toda skill precisa de todas essas pastas.
+
 ## Catálogo central
 
 É este repositório. Ele contém a cópia oficial de todas as skills e dois cadastros:
@@ -65,6 +78,7 @@ O publicador trabalha com tags, não com qualquer commit solto da `master`.
 - skills resolvidas;
 - se cada skill foi direta ou dependência;
 - quantidade de arquivos e SHA-256.
+- paths da fonte que foram excluídos do pacote instalado.
 
 Não edite esse arquivo manualmente. Consulte [Lock, hashes e integridade](integridade-e-lock.md).
 
@@ -80,13 +94,17 @@ Esta separação é importante:
 | Necessidade | Onde deve ficar |
 | --- | --- |
 | Regra válida para qualquer API | `skills/qa-api`. |
-| Massa, rota ou comportamento específico do CRM | Projeto consumidor. |
+| Orientação de IA específica do CRM | `.agents/context/qa-api.md` no consumidor. |
+| Massa, rota ou configuração executável do CRM | Código ou configuração do consumidor. |
 | Configuração de fuzzing do produto | `.agents/config/qa-api-fuzz/profiles`. |
 | Uma metodologia realmente diferente e reutilizável | Nova skill no catálogo. |
 
 Evite criar `qa-api-crm`, `qa-api-ressus` ou outra cópia completa só porque um produto tem uma
 peculiaridade. Primeiro tente representar a diferença em configuração, profile ou documentação
 local. Uma skill especializada só faz sentido quando o fluxo é realmente distinto e reutilizável.
+
+Veja [Contexto local dos produtos](contexto-local-dos-produtos.md) para a estrutura, a descoberta
+por diferentes IAs e a ordem de decisão entre regra corporativa e peculiaridade local.
 
 ## Fonte oficial versus cópia gerada
 

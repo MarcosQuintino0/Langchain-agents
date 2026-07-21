@@ -3,6 +3,9 @@
 `consumers.json` responde duas perguntas: **qual projeto recebe atualização** e **qual branch recebe
 o MR**.
 
+!!! warning "Nome no plural"
+    O sincronizador lê `consumers.json`. Um arquivo chamado `consumer.json` não é usado.
+
 ## Cadastro atual do CRM
 
 ```json
@@ -23,6 +26,9 @@ o MR**.
 | `projectPath` | Caminho exato do projeto no GitLab, sem domínio e sem `.git`. |
 | `defaultBranch` | Base da branch automática e destino do MR. |
 | `skills` | Skills usadas diretamente pelo projeto. Dependências são automáticas. |
+
+Não cadastre o mesmo `projectPath` duas vezes. O validador atual confirma os campos e as skills,
+mas ainda não rejeita essa duplicação; ela precisa ser observada na revisão do JSON.
 
 !!! note "`defaultBranch` é por consumidor"
     Não presuma que todos usam `develop`. Um projeto com GitFlow pode usar `develop`; outro com
@@ -58,9 +64,14 @@ cadeia depende de `graphify` são selecionados.
 3. Proteja essa branch e exija MR.
 4. Adicione `@qa-skills-bot` como `Developer` no projeto.
 5. Adicione a entrada em `consumers.json`.
-6. Rode validação e testes.
-7. Faça MR no catálogo central.
-8. Publique uma release; a alteração do próprio cadastro selecionará somente o novo consumidor.
+6. Se houver peculiaridades de produto, crie `.agents/context/<skill>.md` e aponte para ele no
+   `AGENTS.md` do consumidor.
+7. Rode validação e testes.
+8. Faça MR no catálogo central.
+9. Publique uma release; a alteração do próprio cadastro selecionará somente o novo consumidor.
+
+O contexto local não entra em `consumers.json` e não é copiado pelo catálogo. Ele pertence ao
+repositório consumidor. Veja [Contexto local dos produtos](contexto-local-dos-produtos.md).
 
 ## Branches recomendadas
 
@@ -68,7 +79,7 @@ cadeia depende de `graphify` são selecionados.
 
 ```mermaid
 gitGraph
-   commit id: "master estável"
+   commit id: "versão estável"
    branch develop
    checkout develop
    commit id: "integração"

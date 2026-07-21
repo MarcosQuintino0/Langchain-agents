@@ -353,6 +353,132 @@ test("scaffold qa-api separa sucesso e erros por status sem fallback ambiguo", a
   assert.equal((await validateProfileSchema(profile, projectRoot)).valid, true);
 });
 
+test("scaffold qa-api bloqueia reports inválidos e placeholders, preservando legado seguro", async () => {
+  const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "qa-fuzz-invalid-coverage-"));
+  const reportPath = path.join(
+    tempRoot,
+    ".agents",
+    "state",
+    "qa-api",
+    "reports",
+    "users",
+    "coverage.json",
+  );
+  await fs.mkdir(path.dirname(reportPath), { recursive: true });
+  try {
+    const unsafeReport = {
+      schemaVersion: "2.0.0",
+      valid: false,
+      consumable: false,
+      violations: [{ code: "UNRESOLVED_TEMPLATE_PLACEHOLDER" }],
+      contract: {
+        endpoints: ["GET /__CONFIRMAR_ROTA__"],
+        rules: [{ id: "__CONFIRMAR_REGRA__", operation: "GET" }],
+        permissions: [],
+      },
+      coverage: {
+        coverageByEndpoint: [
+          { method: "GET", path: "/__CONFIRMAR_ROTA__", evidence: [], confidence: "observed" },
+        ],
+      },
+    };
+    await fs.writeFile(reportPath, `${JSON.stringify(unsafeReport)}\n`, "utf8");
+    const explicitlyInvalid = await buildProfileFromQaApi({ projectRoot: tempRoot, api: "users" });
+    assert.deepEqual(explicitlyInvalid.operations, []);
+    assert.equal(explicitlyInvalid.gaps[0].code, "qa-api-coverage-invalid");
+
+    delete unsafeReport.valid;
+    delete unsafeReport.consumable;
+    await fs.writeFile(reportPath, `${JSON.stringify(unsafeReport)}\n`, "utf8");
+    const legacyUnsafe = await buildProfileFromQaApi({ projectRoot: tempRoot, api: "users" });
+    assert.deepEqual(legacyUnsafe.operations, []);
+    assert.equal(legacyUnsafe.gaps[0].code, "qa-api-coverage-invalid");
+
+    await fs.writeFile(reportPath, "null\n", "utf8");
+    const malformed = await buildProfileFromQaApi({ projectRoot: tempRoot, api: "users" });
+    assert.deepEqual(malformed.operations, []);
+    assert.match(malformed.gaps[0].evidence.join("\n"), /raiz deve ser um objeto JSON/);
+
+    const legacySafe = {
+      schemaVersion: "1.0.0",
+      contract: { endpoints: ["GET /users/:id"], rules: [], permissions: [] },
+      coverage: {
+        coverageByEndpoint: [
+          {
+            endpoint: "GET /users/:id",
+            method: "GET",
+            path: "/users/:id",
+            evidence: [],
+            confidence: "observed",
+          },
+        ],
+        endpointMatrix: [{ endpoint: "GET /users/:id" }],
+      },
+    };
+    await fs.writeFile(reportPath, `${JSON.stringify(legacySafe)}\n`, "utf8");
+    const compatible = await buildProfileFromQaApi({ projectRoot: tempRoot, api: "users" });
+    assert.deepEqual(compatible.operations.map(({ method, path: apiPath }) => ({ method, path: apiPath })), [
+      { method: "GET", path: "/users/{id}" },
+    ]);
+    assert.equal(compatible.operations[0].parameters[0].name, "id");
+    assert.equal(JSON.stringify(compatible).includes(tempRoot), false);
+
+    await fs.writeFile(
+      reportPath,
+      `${JSON.stringify({ ...legacySafe, schemaVersion: "999.0.0" })}\n`,
+      "utf8",
+    );
+    const futureVersion = await buildProfileFromQaApi({ projectRoot: tempRoot, api: "users" });
+    assert.deepEqual(futureVersion.operations, []);
+    assert.match(futureVersion.gaps[0].evidence.join("\n"), /schemaVersion: versão não suportada/);
+
+    const ambiguousRule = {
+      schemaVersion: "1.0.0",
+      contract: {
+        endpoints: ["GET /users", "GET /users/:id"],
+        rules: [{ id: "usuario-existe", operation: "GET", status: 404 }],
+        permissions: [],
+      },
+      coverage: {
+        coverageByEndpoint: [
+          { method: "GET", path: "/users", evidence: [], confidence: "observed" },
+          { method: "GET", path: "/users/{id}", evidence: [], confidence: "observed" },
+        ],
+      },
+    };
+    await fs.writeFile(reportPath, `${JSON.stringify(ambiguousRule)}\n`, "utf8");
+    const ambiguous = await buildProfileFromQaApi({ projectRoot: tempRoot, api: "users" });
+    assert.deepEqual(ambiguous.operations, []);
+    assert.match(ambiguous.gaps[0].evidence.join("\n"), /operation ambígua/);
+
+    const nonNormalizedRule = {
+      ...legacySafe,
+      contract: {
+        ...legacySafe.contract,
+        rules: [{ id: "usuario-existe", operation: "get", endpoint: "/users/:id", status: 404 }],
+      },
+    };
+    await fs.writeFile(reportPath, `${JSON.stringify(nonNormalizedRule)}\n`, "utf8");
+    const nonNormalized = await buildProfileFromQaApi({ projectRoot: tempRoot, api: "users" });
+    assert.deepEqual(nonNormalized.operations, []);
+    assert.match(nonNormalized.gaps[0].evidence.join("\n"), /operation ausente, inválida ou não normalizada/);
+
+    const inconsistentMatrix = {
+      ...legacySafe,
+      coverage: {
+        ...legacySafe.coverage,
+        endpointMatrix: [{ endpoint: "GET /other/{id}" }],
+      },
+    };
+    await fs.writeFile(reportPath, `${JSON.stringify(inconsistentMatrix)}\n`, "utf8");
+    const inconsistent = await buildProfileFromQaApi({ projectRoot: tempRoot, api: "users" });
+    assert.deepEqual(inconsistent.operations, []);
+    assert.match(inconsistent.gaps[0].evidence.join("\n"), /endpointMatrix/);
+  } finally {
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
 test("detecta bug contratual, limpa recurso e verifica ausencia", async () => {
   const api = await startMockApi();
   const profile = await example("crud-stateful.profile.json");

@@ -9,7 +9,7 @@ restrito e revisão humana obrigatória.
 | --- | --- |
 | Token vazar em log | Variável masked + hidden; script redige segredo em erros. |
 | Pipeline não autorizada usar token | Variável protegida, `master` protegida e tag `v*` protegida. |
-| Bot alterar `develop` diretamente | Papel `Developer`, branch protegida e push só em `automation/*`. |
+| Bot alterar `develop` diretamente | O código só envia `automation/*`; branch de destino protegida bloqueia push direto. |
 | Projeto não relacionado acessar token | Variável no projeto central, não no grupo inteiro. |
 | Skill adulterada no consumidor | Hash, lock, MR e histórico Git. |
 | QA pessoal virar dependência da automação | Service account, nunca token pessoal. |
@@ -62,8 +62,12 @@ Recomendação para `develop`/`main`/`master`:
 - merge somente por MR;
 - push direto desabilitado conforme política;
 - aprovação exigida quando aplicável;
-- bot sem permissão de merge;
+- política de aprovação que impeça o bot de aprovar/mesclar a própria alteração;
 - branch `automation/*` temporária e removível após merge.
+
+O publicador não chama endpoint de merge. Mesmo assim, a configuração do GitLab deve manter a
+separação de funções; não dependa apenas do título `Developer`, pois permissões efetivas também
+variam com a proteção de branch e as regras de aprovação do projeto.
 
 ## Segredos em imagens, chat e tickets
 

@@ -1,0 +1,370 @@
+{
+  "$schema": "./catalogo-testes.schema.json",
+  "version": 1,
+  "vocabulary": {
+    "classifications": [
+      { "id": "essential", "meaning": "Cobertura fundamental da operação quando o pré-requisito existe." },
+      { "id": "protected-essential", "meaning": "Cobertura fundamental para endpoint protegido." },
+      { "id": "contractual", "meaning": "Depende de regra ou restrição normativa confirmada." },
+      { "id": "conditional", "meaning": "Só existe quando a topologia ou capacidade correspondente existe." },
+      { "id": "risk-based", "meaning": "Selecionar por impacto, histórico ou sinal concreto do backend." },
+      { "id": "contract-or-risk", "meaning": "Exigir o contrato quando confirmado; sem ele, avaliar robustez por risco." }
+    ],
+    "priorities": [
+      { "id": "required", "meaning": "Implementar quando o escopo contém a operação." },
+      { "id": "required-on-protected", "meaning": "Implementar em endpoint protegido quando houver meio técnico seguro." },
+      { "id": "required-if-confirmed", "meaning": "Implementar quando o contrato confirmar a regra." },
+      { "id": "when-applicable", "meaning": "Implementar somente se o conceito e o oráculo existirem." },
+      { "id": "risk-ranked", "meaning": "Priorizar proporcionalmente ao risco; não expandir a suíte por checklist." },
+      { "id": "confirmed-otherwise-risk-ranked", "meaning": "Contrato confirmado torna a cobertura obrigatória; sem contrato, selecionar apenas por risco e com oráculo universal." }
+    ],
+    "coverageStatuses": ["aplicavel", "nao-aplicavel", "nao-confirmado"]
+  },
+  "oracleTypes": [
+    {
+      "id": "confirmed-contract",
+      "useWhen": "Existe fonte normativa aprovada para o comportamento.",
+      "proves": "Status, estrutura, valor, mensagem ou efeito exatos declarados pela fonte.",
+      "never": "Não promover resposta observada isoladamente ou implementação defeituosa a contrato."
+    },
+    {
+      "id": "deterministic-state",
+      "useWhen": "Uma mutação ou ausência pode ser verificada por identificador ou chave única.",
+      "proves": "Estado persistido, preservado ou ausente por reconsulta determinística do identificador ou chave única.",
+      "never": "Não provar ausência com página arbitrariamente grande nem com identificador diferente da chave enviada."
+    },
+    {
+      "id": "configured-security",
+      "useWhen": "O endpoint é protegido e o perfil possui status, identidade e massa confirmados.",
+      "proves": "Bloqueio configurado, não-vazamento e ausência de efeito não autorizado.",
+      "never": "Não presumir 401 versus 403, mensagem exata, papel ou credencial inexistente."
+    },
+    {
+      "id": "universal-robustness",
+      "useWhen": "Falta resultado funcional confirmado, mas um risco concreto justifica executar entrada controlável pelo cliente.",
+      "proves": "Resposta controlada, sem 5xx, sem detalhe interno ou segredo e sem persistência parcial ou corrupção quando houver escrita.",
+      "never": "Não inventar 4xx, mensagem exata, aceitação, rejeição ou regra funcional."
+    }
+  ],
+  "incorporatedChecks": [
+    {
+      "id": "response-contract",
+      "label": "Contrato da resposta",
+      "classification": "essential",
+      "priority": "required",
+      "appliesWhen": "Resposta de sucesso possui body.",
+      "oracleTypes": ["confirmed-contract"],
+      "coverage": "No cenário de sucesso, validar status, schema, tipos, enums e campos permitidos confirmados."
+    },
+    {
+      "id": "response-business-rule",
+      "label": "Regra de negócio da resposta",
+      "classification": "essential",
+      "priority": "required-if-confirmed",
+      "appliesWhen": "Valores retornados possuem significado funcional confirmado.",
+      "oracleTypes": ["confirmed-contract"],
+      "coverage": "No mesmo cenário, validar valores, cálculos, filtros e imutáveis relevantes."
+    },
+    {
+      "id": "persistence-after-write",
+      "label": "Persistência após escrita",
+      "classification": "essential",
+      "priority": "required",
+      "appliesWhen": "POST, PUT ou PATCH possui leitura determinística adequada.",
+      "oracleTypes": ["deterministic-state"],
+      "coverage": "Reconsultar no cenário de escrita e comparar o estado persistido com o efeito esperado."
+    },
+    {
+      "id": "absence-after-delete",
+      "label": "Ausência após exclusão",
+      "classification": "essential",
+      "priority": "required",
+      "appliesWhen": "DELETE possui leitura determinística e contrato de ausência.",
+      "oracleTypes": ["confirmed-contract", "deterministic-state"],
+      "coverage": "Reconsultar no cenário de DELETE e confirmar a ausência pelo identificador removido."
+    },
+    {
+      "id": "rejected-operation-integrity",
+      "label": "Integridade após operação rejeitada",
+      "classification": "essential",
+      "priority": "required",
+      "appliesWhen": "Cenário negativo pode alterar dados e existe verificação determinística.",
+      "oracleTypes": ["deterministic-state"],
+      "coverage": "No cenário negativo, provar que não criou, alterou ou removeu estado indevidamente."
+    },
+    {
+      "id": "error-contract-no-leak",
+      "label": "Contrato de erro e não-vazamento",
+      "classification": "essential",
+      "priority": "required",
+      "appliesWhen": "O cenário recebe uma resposta de erro.",
+      "oracleTypes": ["confirmed-contract", "universal-robustness"],
+      "coverage": "Validar a semântica exata somente quando confirmada e sempre impedir stack, SQL, pacote, caminho interno ou segredo."
+    }
+  ],
+  "items": [
+    {
+      "label": "Fluxo principal válido",
+      "tag": "@fluxo-principal",
+      "constant": "CatalogoTags.FLUXO_PRINCIPAL",
+      "classification": "essential",
+      "priority": "required",
+      "appliesWhen": "Cada operação confirmada no escopo.",
+      "oracleTypes": ["confirmed-contract", "deterministic-state"],
+      "coverage": "Um cenário representativo por operação, com resultado e efeito observável completos.",
+      "incorporates": ["response-contract", "response-business-rule", "persistence-after-write", "absence-after-delete"]
+    },
+    {
+      "label": "Listagem, filtro, ordenação e página",
+      "tag": "@paginacao",
+      "constant": "CatalogoTags.PAGINACAO",
+      "classification": "conditional",
+      "priority": "when-applicable",
+      "appliesWhen": "A operação oferece listagem, filtro, ordenação, paginação ou cursor confirmados.",
+      "oracleTypes": ["confirmed-contract"],
+      "coverage": "Validar itens, envelope, metadados e coerência de filtro/ordem conforme o tipo real de coleção.",
+      "incorporates": ["response-contract", "response-business-rule"]
+    },
+    {
+      "label": "Recurso inexistente",
+      "tag": "@recurso-inexistente",
+      "constant": "CatalogoTags.RECURSO_INEXISTENTE",
+      "classification": "conditional",
+      "priority": "when-applicable",
+      "appliesWhen": "A operação endereça o próprio recurso por identificador e um valor seguramente ausente pode ser obtido.",
+      "oracleTypes": ["confirmed-contract", "universal-robustness"],
+      "coverage": "Usar identificador inexistente seguro; exigir semântica exata apenas se confirmada.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Obrigatoriedade",
+      "tag": "@obrigatoriedade",
+      "constant": "CatalogoTags.OBRIGATORIEDADE",
+      "classification": "contractual",
+      "priority": "required-if-confirmed",
+      "appliesWhen": "O contrato confirma um campo obrigatório.",
+      "oracleTypes": ["confirmed-contract"],
+      "coverage": "Remover o campo e cobrir somente partições com tratamento distinto; não confundir com body inteiro inválido.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Valores limite",
+      "tag": "@valor-limite",
+      "constant": "CatalogoTags.VALOR_LIMITE",
+      "classification": "contract-or-risk",
+      "priority": "confirmed-otherwise-risk-ranked",
+      "appliesWhen": "Existe limite confirmado; sem limite, registrar nao-confirmado ou selecionar robustez somente por risco concreto.",
+      "oracleTypes": ["confirmed-contract", "universal-robustness"],
+      "coverage": "Testar o limite válido e o primeiro inválido; nunca inventar mínimo ou máximo.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Payload excessivo",
+      "tag": "@payload-excessivo",
+      "constant": "CatalogoTags.PAYLOAD_EXCESSIVO",
+      "classification": "risk-based",
+      "priority": "risk-ranked",
+      "appliesWhen": "Texto, lista, arquivo ou body controlável pode crescer e há risco plausível de instabilidade.",
+      "oracleTypes": ["universal-robustness"],
+      "coverage": "Usar poucos tamanhos de alto valor e provar resposta controlada, não-vazamento e integridade.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Tipo, formato e enum inválidos",
+      "tag": "@tipo-invalido",
+      "constant": "CatalogoTags.TIPO_INVALIDO",
+      "classification": "contractual",
+      "priority": "required-if-confirmed",
+      "appliesWhen": "O contrato confirma tipo, formato ou conjunto enumerado.",
+      "oracleTypes": ["confirmed-contract"],
+      "coverage": "Escolher um representante por partição inválida com tratamento diferente.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Regra de negócio de entrada",
+      "tag": "@regra-negocio",
+      "constant": "CatalogoTags.REGRA_NEGOCIO",
+      "classification": "contractual",
+      "priority": "required-if-confirmed",
+      "appliesWhen": "Há regra confirmada de duplicidade, vínculo, imutabilidade, combinação ou transição de estado.",
+      "oracleTypes": ["confirmed-contract", "deterministic-state"],
+      "coverage": "Validar o resultado contratual exato e o estado final da regra.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Mass assignment",
+      "tag": "@mass-assignment",
+      "constant": "CatalogoTags.MASS_ASSIGNMENT",
+      "classification": "risk-based",
+      "priority": "risk-ranked",
+      "appliesWhen": "O cliente pode enviar role, admin, tenantId, ownerId, status, auditoria ou outro campo sensível.",
+      "oracleTypes": ["configured-security", "deterministic-state", "universal-robustness"],
+      "coverage": "Provar que privilégio, ownership ou escopo sensível não foi aceito nem persistido indevidamente.",
+      "incorporates": ["response-contract", "rejected-operation-integrity", "error-contract-no-leak"]
+    },
+    {
+      "label": "Entrada estruturalmente inválida",
+      "tag": "@entrada-invalida",
+      "constant": "CatalogoTags.ENTRADA_INVALIDA",
+      "classification": "risk-based",
+      "priority": "risk-ranked",
+      "appliesWhen": "Body ausente/malformado, identificador ou query inválidos, ou estrutura incompatível têm risco relevante.",
+      "oracleTypes": ["confirmed-contract", "universal-robustness"],
+      "coverage": "Selecionar poucas partições de alto valor; não repetir nulo/vazio/malformado quando o tratamento é equivalente.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Sem autenticação",
+      "tag": "@sem-autenticacao",
+      "constant": "CatalogoTags.SEM_AUTENTICACAO",
+      "classification": "protected-essential",
+      "priority": "required-on-protected",
+      "appliesWhen": "O endpoint é protegido e a request pode ser enviada sem Authorization.",
+      "oracleTypes": ["configured-security"],
+      "coverage": "Confirmar bloqueio configurado, não-vazamento e ausência de criação, alteração ou remoção.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Credencial inválida ou expirada",
+      "tag": "@credencial-invalida",
+      "constant": "CatalogoTags.CREDENCIAL_INVALIDA",
+      "classification": "protected-essential",
+      "priority": "required-on-protected",
+      "appliesWhen": "Token inválido/malformado é tecnicamente possível; expirado somente quando houver simulação segura.",
+      "oracleTypes": ["configured-security"],
+      "coverage": "Confirmar bloqueio configurado, não-vazamento e ausência de efeito; não fabricar token expirado opaco.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Permissão insuficiente",
+      "tag": "@permissao-insuficiente",
+      "constant": "CatalogoTags.PERMISSAO_INSUFICIENTE",
+      "classification": "conditional",
+      "priority": "when-applicable",
+      "appliesWhen": "Existe identidade autenticada e configurada sem a permissão necessária.",
+      "oracleTypes": ["configured-security", "deterministic-state"],
+      "coverage": "Executar a operação sensível com o perfil restrito e provar bloqueio e integridade; sem credencial, registrar nao-confirmado.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Property-level authorization",
+      "tag": "@property-level-authorization",
+      "constant": "CatalogoTags.PROPERTY_LEVEL_AUTHORIZATION",
+      "classification": "risk-based",
+      "priority": "risk-ranked",
+      "appliesWhen": "Perfis ou owners diferentes enxergam ou alteram campos distintos e existem massas confiáveis.",
+      "oracleTypes": ["configured-security", "deterministic-state"],
+      "coverage": "Provar que campo protegido não foi exibido nem alterado pelo perfil sem autorização.",
+      "incorporates": ["response-contract", "rejected-operation-integrity", "error-contract-no-leak"]
+    },
+    {
+      "label": "Repetição, duplicidade e idempotência",
+      "tag": "@idempotencia",
+      "constant": "CatalogoTags.IDEMPOTENCIA",
+      "classification": "contract-or-risk",
+      "priority": "confirmed-otherwise-risk-ranked",
+      "appliesWhen": "Há regra explícita de repetição ou risco plausível de inconsistência ao repetir escrita.",
+      "oracleTypes": ["confirmed-contract", "deterministic-state", "universal-robustness"],
+      "coverage": "Com contrato, validar resultado exato; sem contrato, validar apenas consistência, não-vazamento e ausência de corrupção.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Rate limit",
+      "tag": "@rate-limit",
+      "constant": "CatalogoTags.RATE_LIMIT",
+      "classification": "risk-based",
+      "priority": "risk-ranked",
+      "appliesWhen": "Existe limite de chamadas documentado e ambiente seguro para exercê-lo; caso contrário, registrar nao-confirmado.",
+      "oracleTypes": ["confirmed-contract"],
+      "coverage": "Validar janela, quantidade, status e headers documentados; nunca adivinhar o limiar nem gerar carga acidental.",
+      "incorporates": ["error-contract-no-leak"]
+    },
+    {
+      "label": "Relacionamento inexistente",
+      "tag": "@relacionamento-inexistente",
+      "constant": "CatalogoTags.RELACIONAMENTO_INEXISTENTE",
+      "classification": "risk-based",
+      "priority": "risk-ranked",
+      "appliesWhen": "A operação depende de identificador de outra entidade e um relacionamento seguramente ausente pode ser usado.",
+      "oracleTypes": ["confirmed-contract", "deterministic-state", "universal-robustness"],
+      "coverage": "Confirmar tratamento controlado e ausência de persistência parcial da entidade dependente.",
+      "incorporates": ["error-contract-no-leak", "rejected-operation-integrity"]
+    },
+    {
+      "label": "Campo controlado pelo backend",
+      "tag": "@campo-controlado",
+      "constant": "CatalogoTags.CAMPO_CONTROLADO",
+      "classification": "risk-based",
+      "priority": "risk-ranked",
+      "appliesWhen": "O cliente pode enviar id, timestamps, auditoria, status derivado ou valor calculado pelo servidor.",
+      "oracleTypes": ["confirmed-contract", "deterministic-state", "universal-robustness"],
+      "coverage": "Provar na resposta e no estado que o valor controlado não foi alterado indevidamente.",
+      "incorporates": ["response-contract", "rejected-operation-integrity", "error-contract-no-leak"]
+    }
+  ],
+  "boundaries": [
+    {
+      "between": ["@recurso-inexistente", "@relacionamento-inexistente"],
+      "rule": "ID do alvo endereçado pela operação é recurso inexistente; ID estrangeiro exigido pelo alvo é relacionamento inexistente.",
+      "examples": ["DELETE /pedidos/99999 -> @recurso-inexistente", "POST /pedidos com clienteId ausente -> @relacionamento-inexistente"]
+    },
+    {
+      "between": ["@regra-negocio", "@idempotencia"],
+      "rule": "Rejeição de duplicidade/estado com resultado contratual definido é regra de negócio; repetição sem contrato de rejeição é idempotência com oráculo universal.",
+      "examples": ["CNPJ duplicado com 409 confirmado -> @regra-negocio", "POST repetido sem semântica definida -> @idempotencia"]
+    },
+    {
+      "between": ["@mass-assignment", "@campo-controlado"],
+      "rule": "Elevação de privilégio, ownership ou tenant define mass assignment; integridade de id, auditoria, timestamp ou cálculo define campo controlado.",
+      "examples": ["Enviar role=admin -> @mass-assignment", "Enviar createdAt ou total calculado -> @campo-controlado"]
+    },
+    {
+      "between": ["@obrigatoriedade", "@entrada-invalida"],
+      "rule": "Ausência de campo obrigatório confirmado é obrigatoriedade; body inteiro ausente/malformado ou estrutura incompatível é entrada inválida.",
+      "examples": ["Remover name obrigatório -> @obrigatoriedade", "Enviar body ausente -> @entrada-invalida"]
+    },
+    {
+      "between": ["@sem-autenticacao", "@credencial-invalida", "@permissao-insuficiente"],
+      "rule": "Sem identidade é sem autenticação; identidade não autenticável é credencial inválida; identidade autenticada sem autoridade é permissão insuficiente.",
+      "examples": ["Sem Authorization -> @sem-autenticacao", "Token malformado -> @credencial-invalida", "Usuário leitor tenta DELETE -> @permissao-insuficiente"]
+    }
+  ],
+  "topologies": [
+    {
+      "id": "creatable-crud",
+      "signal": "POST + leitura por id + atualização + DELETE.",
+      "massStrategy": "Criar massa única por cenário e usar somente o id retornado ou deterministicamente recuperado.",
+      "cleanup": "Registrar o id antes das assertions, excluir somente ids próprios e confirmar ausência."
+    },
+    {
+      "id": "global-configuration",
+      "signal": "GET e PUT/PATCH atuam sobre registro fixo ou configuração compartilhada.",
+      "massStrategy": "Capturar snapshot original antes de alterar e serializar quando não houver isolamento.",
+      "cleanup": "Restaurar o snapshot em after/afterEach e verificar a restauração; não excluir configuração global."
+    },
+    {
+      "id": "limited-code-space",
+      "signal": "Código único vem de domínio pequeno, reservado ou sujeito a duplicidade.",
+      "massStrategy": "Obter valor livre por fonte determinística; nunca adivinhar código disponível.",
+      "cleanup": "Excluir pelo id próprio; serializar ou reservar valor quando concorrência puder colidir."
+    },
+    {
+      "id": "dependent-resource",
+      "signal": "Payload depende de ids de outras entidades.",
+      "massStrategy": "Criar dependência própria quando permitido ou usar id estável explicitamente configurado.",
+      "cleanup": "Remover recursos próprios em ordem inversa; nunca excluir dependência compartilhada."
+    },
+    {
+      "id": "paginated-collection",
+      "signal": "Resposta usa envelope paginado, cursor ou links.",
+      "massStrategy": "Criar registros únicos suficientes ou usar dataset conhecido; localizar por filtro/ordem determinísticos.",
+      "cleanup": "Excluir apenas ids próprios; nunca usar uma página grande arbitrária como prova de presença ou ausência."
+    },
+    {
+      "id": "permissioned-api",
+      "signal": "Existe identidade autenticada com perfil restrito.",
+      "massStrategy": "Preparar alvo com identidade autorizada e executar a tentativa com identidade restrita configurada.",
+      "cleanup": "Verificar preservação e limpar com identidade autorizada; sem credencial restrita, registrar nao-confirmado."
+    }
+  ]
+}

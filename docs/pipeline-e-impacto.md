@@ -1,6 +1,6 @@
 # Pipeline e cálculo de impacto
 
-A pipeline tem quatro estágios: validar, calcular impacto, liberar e publicar. O MR e a `master`
+A pipeline tem quatro estágios com os nomes `validar`, `impacto`, `release` e `publicar`. O MR e a `master`
 mostram o impacto antes da release; somente uma ação manual na `master` cria a tag. A publicação
 continua automática nas tags SemVer quando a flag está habilitada.
 
@@ -23,9 +23,9 @@ flowchart LR
 
 | Job | Quando | Função |
 | --- | --- | --- |
-| `validar` | MR, `master` e tag | Valida catálogo, dependências e testes Node. |
-| `calcular-impacto` | MR, `master` e tag | Compara a última tag com o commit atual e gera um plano auditável. |
-| `criar-release` | `master`, manual | Valida a versão e cria a tag no commit aprovado. |
+| `validar` | MR, branch padrão e tag | Valida catálogo, dependências e executa os testes Node. |
+| `calcular-impacto` | MR, branch padrão e tag | Compara a última tag com o commit atual e gera um plano auditável. |
+| `criar-release` | branch padrão, manual | Valida a versão e cria a tag no commit aprovado. |
 | `publicar-atualizacoes` | Tag + flag `true` | Abre branches e MRs nos consumidores selecionados. |
 
 Pipelines são criadas somente para Merge Requests, para a branch padrão e para tags SemVer. Isso
@@ -44,11 +44,16 @@ v1.2.1..v1.3.0
 
 Depois aplica regras:
 
-1. arquivo dentro de `skills/<nome>` marca essa skill;
+1. arquivo distribuível dentro de `skills/<nome>` marca essa skill;
 2. dependentes também são marcados;
 3. alteração em `catalog.json` ou no sincronizador marca todas;
 4. documentação da plataforma não marca skill;
-5. alteração em consumidor seleciona somente os cadastros modificados.
+5. arquivo coberto por `distribution.exclude` executa a CI central, mas não marca consumidores;
+6. alteração em consumidor seleciona somente os cadastros modificados.
+
+Exemplo: modificar `skills/qa-api/evals/evals.json` roda validações e testes, porém não publica uma
+nova cópia nos consumidores. Modificar `skills/qa-api/assets/catalogo-testes.json` impacta `qa-api`
+e `qa-api-fuzz`, pois o asset faz parte da distribuição.
 
 ## Impacto de consumidor
 

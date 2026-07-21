@@ -36,7 +36,10 @@ carregarCatalogo
 resolverSkills  ---- inclui dependências
        |
        v
-copiar para pasta temporária
+aplicar distribution.exclude
+       |
+       v
+copiar projeção para pasta temporária
        |
        v
 atualizar .agents/skills
@@ -59,13 +62,29 @@ que não esteja no lock não é apagada.
 
 ### Cópia temporária
 
-Os arquivos são copiados primeiro para `.skills-sync-tmp-*`. Isso evita iniciar a atualização da
-pasta definitiva antes que todas as skills estejam disponíveis.
+Os arquivos distribuíveis são copiados primeiro para `.skills-sync-tmp-*`. Isso evita iniciar a
+atualização da pasta definitiva antes que todas as skills estejam disponíveis. Arquivos declarados
+em `distribution.exclude`, como `qa-api/evals/**`, permanecem na fonte e não entram no temporário.
+
+### Projeção de distribuição
+
+`obterExclusoesDistribuicao` valida a linguagem restrita do catálogo. A mesma lista é usada para:
+
+1. filtrar a cópia;
+2. calcular o hash esperado na origem;
+3. comparar o conteúdo temporário;
+4. registrar `excluded` no lock;
+5. verificar a instalação;
+6. ignorar mudanças exclusivamente de desenvolvimento no cálculo de impacto.
+
+A fonte completa ainda é percorrida para rejeitar links simbólicos, inclusive dentro de uma pasta
+excluída. Portanto, a exclusão reduz a distribuição, mas não cria uma área sem validação no catálogo.
 
 ### Hash dos arquivos
 
-O hash SHA-256 considera o caminho relativo e o conteúdo de cada arquivo, sempre em ordem. Isso
-permite detectar arquivo adicionado, removido, renomeado ou alterado.
+O hash SHA-256 considera o caminho relativo e o conteúdo de cada arquivo distribuído, sempre em
+ordem. Isso permite detectar arquivo adicionado, removido, renomeado ou alterado. Antes de aplicar a
+cópia, o hash da projeção da origem deve ser idêntico ao hash da pasta temporária.
 
 Para produzir o mesmo resultado no Windows e no Linux, quebras de linha `CRLF` de arquivos de texto
 UTF-8 são normalizadas para `LF` durante o cálculo. Arquivos binários permanecem byte a byte.
@@ -110,7 +129,8 @@ A etapa que publica branches e Merge Requests está descrita separadamente no
 | `carregarConsumidores` | Raiz do catálogo | Objeto de `consumers.json`. |
 | `localizarConsumidor` | Cadastro + `projectPath` | Consumidor exato ou erro. |
 | `resolverSkills` | Catálogo + skills diretas | Lista ordenada com dependências. |
-| `calcularHashDiretorio` | Diretório de uma skill | SHA-256 e quantidade de arquivos. |
+| `obterExclusoesDistribuicao` | Cadastro da skill | Lista validada de paths que ficam somente na fonte. |
+| `calcularHashDiretorio` | Diretório e exclusões opcionais | SHA-256 e quantidade de arquivos da projeção. |
 | `sincronizarSkills` | Consumidor, destino, versão e commit | Atualiza cópia e devolve o lock. |
 | `verificarSincronizacao` | Consumidor + destino | Confirma ou lança divergência. |
 | `calcularImpactoDosCaminhos` | Catálogo + paths alterados | Skills diretas e transitivas. |
@@ -127,19 +147,27 @@ A etapa que publica branches e Merge Requests está descrita separadamente no
 - path dentro da raiz;
 - presença de `SKILL.md`;
 - dependências existentes e sem ciclo;
-- consumidores com path único, branch e skills válidas.
+- exclusões relativas, correspondentes a arquivos reais e sem `SKILL.md`;
+- consumidores com `projectPath`, `defaultBranch` e pelo menos uma skill válida.
+
+O validador atual não rejeita duas entradas com o mesmo `projectPath`. Essa duplicação deve ser
+evitada na revisão de `consumers.json`; consulte a página de projetos consumidores.
 
 Essa ordem evita descobrir um catálogo quebrado depois de começar a atualizar consumidores.
 
-## Atualização atômica na prática
+## Preparação antes da aplicação
 
-O destino não é sobrescrito arquivo por arquivo diretamente. Primeiro, o conteúdo resolvido é
-copiado para `.skills-sync-tmp-*`. Só depois de todas as cópias funcionarem o sincronizador atualiza
-as pastas gerenciadas e grava o lock.
+O destino não é sobrescrito arquivo por arquivo diretamente. Primeiro, o conteúdo resolvido e
+filtrado é copiado para `.skills-sync-tmp-*` e comparado por hash com a projeção da origem. Só depois
+de todas as cópias funcionarem o sincronizador atualiza as pastas gerenciadas e grava o lock.
 
-Se ocorrer falha antes da aplicação, a pasta temporária é apagada no `finally`. No Windows, a
-remoção/renomeação pode sofrer bloqueio momentâneo de antivírus; os erros temporários conhecidos são
-repetidos sem esconder outras falhas.
+Se ocorrer falha durante a preparação, a pasta definitiva ainda não foi alterada e o temporário é
+apagado no `finally`. Durante a aplicação, as skills são substituídas uma a uma e o lock é gravado
+somente no final; isso reduz a janela de inconsistência, mas não é uma transação com rollback. Se a
+execução for interrompida nessa fase, rode a sincronização novamente e depois use `verificar`.
+
+No Windows, a remoção/renomeação pode sofrer bloqueio momentâneo de antivírus; os erros temporários
+conhecidos são repetidos sem esconder outras falhas.
 
 ## Arquivos gerenciados e não gerenciados
 

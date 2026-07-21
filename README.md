@@ -1,126 +1,93 @@
 # Catálogo de skills de QA
 
-Este repositório é o lugar oficial onde o time de Qualidade mantém e distribui as skills usadas nas
-automações.
+Este repositório é a fonte oficial das skills usadas pelo time de Qualidade. Aqui o time escreve,
+valida, versiona e distribui as skills para os projetos de automação.
 
-## Documentação completa
+> Se você chegou agora, não precisa entender os scripts internos. Comece pelo portal e pelo roteiro
+> de primeiros passos.
 
-O portal MkDocs contém arquitetura, diagramas, guias operacionais, segurança, releases, cálculo de
-impacto e resolução de problemas.
+## Comece em cinco minutos
+
+Na raiz do repositório:
 
 ```powershell
+npm ci --no-audit --no-fund
 python -m pip install -r requirements-docs.txt
+npm run validar
 npm run docs:serve
 ```
 
-Para validar links e navegação:
+O último comando abre a documentação local no navegador. Também é possível começar diretamente em
+[`docs/index.md`](docs/index.md).
 
-```powershell
-npm run docs:build
+## A ideia mais simples possível
+
+```text
+skills/                 origem oficial das skills
+catalog.json            diz quais skills existem e de quais dependem
+consumers.json          diz quais projetos recebem quais skills
+       │
+       ▼
+.agents/skills/         cópia instalada no projeto consumidor
 ```
 
-`docs:serve` abre automaticamente o portal no navegador após o primeiro build.
+O nome correto do cadastro é **`consumers.json`, no plural**. Não existe `consumer.json` neste
+projeto.
 
-Comece em [`docs/index.md`](docs/index.md).
+Uma atualização oficial segue este caminho:
 
-A ideia é simples:
+1. a skill é alterada neste repositório;
+2. as validações e os testes são executados;
+3. uma release SemVer é criada depois do merge;
+4. a pipeline calcula os consumidores afetados;
+5. o bot abre uma branch e um Merge Request em cada consumidor selecionado;
+6. uma pessoa revisa e decide o merge.
 
-1. as skills são alteradas somente aqui;
-2. o arquivo central `consumers.json` informa quais skills cada projeto utiliza;
-3. o sincronizador copia somente essas skills e suas dependências para o projeto;
-4. a pipeline abre um Merge Request com a atualização nos consumidores afetados.
+O código do publicador não faz merge e não envia commit diretamente para a branch de destino.
 
-Não é um plugin, pacote npm ou submodule.
+## Para onde ir
 
-## O que existe neste repositório
+| Eu quero... | Leia... |
+| --- | --- |
+| Entender o projeto do zero | [Primeiros passos](docs/primeiros-passos.md) |
+| Entender ou usar a `qa-api` | [Guia da QA API](docs/skills/qa-api/index.md) |
+| Criar uma skill, como `qa-frontend` | [Adicionar uma nova skill](docs/adicionar-nova-skill.md) |
+| Atualizar uma skill ou consumidor | [Guia prático](docs/guia-pratico.md) |
+| Entender release, bot e MR | [Publicação automática](docs/publicacao-automatica.md) |
+| Investigar uma falha | [Resolução de problemas](docs/resolucao-problemas.md) |
+
+## Arquivos que você precisa reconhecer
 
 | Arquivo ou pasta | Para que serve |
 | --- | --- |
-| `skills/` | Conteúdo oficial das skills. É onde o time normalmente trabalha. |
-| `catalog.json` | Lista as skills e informa as dependências entre elas. |
-| `consumers.json` | Lista os projetos consumidores e as skills usadas por cada um. |
-| `scripts/sincronizar-skills.mjs` | Faz a cópia seletiva, confere hashes e calcula impacto. Normalmente não precisa ser editado. |
-| `scripts/publicar-atualizacoes.mjs` | Cria branches e MRs nos consumidores quando a publicação estiver habilitada. |
-| `tests/` | Garante que a sincronização continue funcionando. |
-| `docs/` | Contém o guia prático e a explicação técnica do sincronizador. |
-| `package.json` e `package-lock.json` | Registram os comandos e dependências Node. O npm usa esses arquivos automaticamente. |
-| `mkdocs.yml` e `requirements-docs.txt` | Configuram o portal de documentação em tema claro/escuro. |
-| `.gitlab-ci.yml` | Valida MR e `master`, oferece a release manual e publica MRs na pipeline da tag. |
-| `.gitignore` | Evita que arquivos locais ou gerados sejam enviados ao Git. |
+| `skills/` | Conteúdo que orienta a IA e recursos usados durante o trabalho. |
+| `catalog.json` | Cadastro das skills, dependências e exclusões de distribuição. |
+| `consumers.json` | Cadastro dos projetos consumidores, branches e skills diretas. |
+| `docs/` | Manual humano publicado pelo MkDocs; não é copiado para consumidores. |
+| `scripts/` | Sincronização, impacto, release e publicação. |
+| `tests/` | Testes do catálogo, dos scripts e das skills. |
+| `.gitlab-ci.yml` | Pipeline de validação, impacto, release e publicação. |
+| `mkdocs.yml` | Menu e configuração do portal. |
 
-## Exemplo simples
+## Comandos seguros do dia a dia
 
-Se um projeto usar somente `qa-api`, seu cadastro central será:
-
-```json
-{
-  "projectPath": "grupo/projeto-api-automation",
-  "defaultBranch": "develop",
-  "skills": ["qa-api"]
-}
-```
-
-O sincronizador copia:
-
-```text
-.agents/skills/
-├── graphify/  <- dependência
-└── qa-api/    <- skill solicitada
-```
-
-Ele não copia `qa-api-fuzz`, porque essa skill não foi solicitada.
-
-## Comandos usados pelo time
-
-Na primeira utilização:
-
-```bash
-npm ci
-```
-
-Para conferir o catálogo:
-
-```bash
+```powershell
 npm run validar
-```
-
-Para executar os testes:
-
-```bash
 npm test
+npm run docs:build
 ```
 
-Para calcular quais skills foram impactadas:
+Esses comandos locais não abrem Merge Requests e não publicam tags. Para simular uma publicação,
+gere primeiro o plano de impacto e depois execute o simulador conforme o
+[guia da pipeline](docs/pipeline-e-impacto.md).
 
-```bash
-npm run calcular-impacto
-```
+## Um detalhe importante sobre a `qa-api`
 
-Para simular localmente quais consumidores receberiam uma atualização:
+A fonte da `qa-api` contém recursos de execução e materiais de avaliação. O `catalog.json` exclui
+`evals/**` da distribuição. Portanto:
 
-```bash
-npm run simular-publicacao -- --versao v1.2.0 --commit local
-```
+- `SKILL.md`, `agents/openai.yaml`, `references/`, `assets/` e `scripts/` chegam ao consumidor;
+- `evals/` fica somente neste catálogo para desenvolvimento e validação central;
+- a lista e os hashes dessa projeção são registrados no lock do consumidor.
 
-O comando de sincronização manual está explicado no [guia prático](docs/guia-pratico.md).
-Quem precisar alterar o script pode consultar
-[como o sincronizador funciona](docs/entendendo-o-sincronizador.md).
-
-## Situação atual
-
-- Fase 1: catálogo central e sincronização local prontos.
-- Fase 2: CRM cadastrado como primeiro projeto consumidor.
-- Fase 3: publicador em operação com service account, tag protegida e MR automático.
-- Fase 4: identificar APIs ainda sem testes.
-
-Nenhum token deve ser salvo neste repositório. As configurações sensíveis do GitLab serão
-feitas manualmente na Fase 3.
-
-Consulte o [guia de publicação automática](docs/publicacao-automatica.md) antes de habilitar o job.
-
-## Origem inicial
-
-As skills atuais foram copiadas de `.agents/skills` do projeto
-`crm-backend-e2e-cypress`, branch `branchMarcos`, commit
-`716fd5bae49a61461cf827841c6ad9918b57685d`. Os 83 arquivos foram comparados por hash após a
-cópia.
+Nenhum token ou credencial deve ser salvo neste repositório.

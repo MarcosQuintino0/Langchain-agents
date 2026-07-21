@@ -34,7 +34,7 @@ npm run validar
 | Dependência circular | Duas ou mais skills apontam umas para as outras. |
 | `SKILL.md` ausente | Diretório incompleto. |
 | Path inseguro | `../`, path absoluto fora da raiz ou link simbólico. |
-| Consumidor duplicado | Mesmo `projectPath` cadastrado duas vezes. |
+| Consumidor sem projeto/branch | `projectPath` ou `defaultBranch` não foi preenchido. |
 
 ## MkDocs falha em modo estrito
 
@@ -48,7 +48,8 @@ Verifique:
 - página no `nav` não existe;
 - Markdown existe mas não entrou no `nav`;
 - link relativo aponta para nome errado;
-- include de skill não encontra `mkdocs.yml`;
+- página nova não foi adicionada ao `nav` da raiz;
+- include de uma skill legada não encontra seu `mkdocs.yml`;
 - bloco Mermaid tem sintaxe inválida;
 - indentação de admonition ou tabs está incorreta.
 

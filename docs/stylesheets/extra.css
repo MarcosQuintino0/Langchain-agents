@@ -109,6 +109,23 @@
   text-align: center;
 }
 
+/* O tema padrão do GitGraph usa rótulos de commit de 10 px e fundo semitransparente.
+   Aumentar o texto e a opacidade preserva as cores sem sacrificar a leitura. */
+.mermaid .branch-label,
+.mermaid .commit-label,
+.mermaid .tag-label {
+  font-family: var(--md-text-font-family), sans-serif !important;
+  font-weight: 700 !important;
+}
+
+.mermaid .branch-label {
+  font-size: 15px !important;
+}
+
+.mermaid .commit-label-bkg {
+  opacity: 0.92 !important;
+}
+
 @media screen and (min-width: 76.25em) {
   .md-grid {
     max-width: 78rem;

@@ -8,6 +8,17 @@
 | Dependência | Skill necessária para outra funcionar. |
 | Skill direta | Declarada explicitamente pelo consumidor. |
 | Skill transitiva | Instalada por ser dependência de outra. |
+| Reference | Instrução detalhada que a IA lê somente quando o fluxo correspondente precisa dela. |
+| Asset | Arquivo reutilizável na saída, como template, schema ou catálogo. |
+| Eval | Cenário com prompt, fixture e resultado esperado usado para avaliar uma skill. |
+| Projeção distribuída | Parte da fonte que permanece depois de aplicar `distribution.exclude`. |
+| `agents/openai.yaml` | Metadados de apresentação e prompt inicial; não substitui `SKILL.md`. |
+| Frontmatter | Cabeçalho YAML entre `---` no início de `SKILL.md`. |
+| Runtime | Arquivos e dependências necessários durante o uso da skill no consumidor. |
+| Gate | Verificação obrigatória que precisa passar antes de continuar ou declarar sucesso. |
+| Oráculo | Regra usada pelo teste para decidir se o comportamento observado está correto. |
+| Cleanup | Remoção da massa criada ou restauração do estado alterado pelo teste. |
+| Contrato normativo | Fonte aprovada que define o comportamento esperado, como OpenAPI ou requisito formal. |
 | Sincronizador | Script que valida, resolve, copia, gera lock e calcula impacto. |
 | Publicador | Script que usa Git e API do GitLab para criar branch e MR. |
 | Lock | Recibo `.agents/skills.lock.json` da instalação. |

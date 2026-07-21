@@ -28,6 +28,10 @@ Papel no consumidor: Developer
 Nos consumidores, ela não precisa de `Maintainer`, `Owner`, senha humana ou caixa de e-mail. No
 catálogo central, precisa somente estar incluída entre as identidades autorizadas a criar `v*`.
 
+O publicador usa o acesso para clonar, criar `automation/*`, fazer push nessa branch e abrir o MR.
+Ele não chama a API de merge. A branch de destino e as aprovações devem continuar protegidas no
+GitLab.
+
 ## Variáveis do projeto central
 
 ### Token secreto
@@ -54,6 +58,18 @@ Expand variable reference: Não
 ```
 
 A flag não é segredo. A variável do projeto sobrescreve o valor seguro `false` do YAML.
+
+### Prefixo opcional de branch
+
+O publicador reconhece `QA_SKILLS_BRANCH_PREFIX`. Sem essa variável, usa
+`automation/qa-skills-` e cria nomes como `automation/qa-skills-v1.3.0`.
+
+Normalmente não configure essa variável. Se a convenção corporativa exigir outro prefixo, ele deve
+usar somente letras, números, `.`, `_`, `/` e `-`, sem `..`. Trocar o prefixo muda a chave de
+idempotência da publicação e precisa ser uma decisão consciente.
+
+As variáveis `CI_COMMIT_TAG`, `CI_COMMIT_SHA`, `CI_API_V4_URL`, `CI_SERVER_URL`, `CI_PROJECT_ID`,
+`CI_COMMIT_BRANCH` e `CI_DEFAULT_BRANCH` são fornecidas pelo GitLab CI; não crie cópias manuais.
 
 !!! danger "Nunca coloque o token no arquivo YAML"
     Um token commitado entra no histórico, mesmo que seja removido depois. Revogue imediatamente
