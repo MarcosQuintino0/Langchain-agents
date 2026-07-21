@@ -128,7 +128,8 @@ describe.only("Users", () => {
     () => cy.request("/users"),
   );
   it("não possui tag primária", () => cliente());
-  [{ tag: CatalogoTags.OBRIGATORIEDADE, regra: "regra-dinamica" }].forEach((caso) => {
+  const casosExternos = carregarCasosExternos();
+  casosExternos.forEach((caso) => {
     it("usa metadados dinâmicos", { tags: [caso.tag, \`@regra:\${caso.regra}\`] }, () => listar());
   });
 });
@@ -180,6 +181,588 @@ test("qa-core aceita uma suíte consistente e usa o catálogo canônico", async 
       0,
     );
     assert.equal(JSON.parse(stdout.join("\n")).valid, true);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core expande arrays literais data-driven e preserva a rastreabilidade de cada caso", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ * @regra email-obrigatorio operation=POST field=email condition=missing status=400
+ * @regra telefone-obrigatorio operation=POST field=telefone condition=missing status=400
+ * @regra documento-obrigatorio operation=POST field=documento condition=missing status=400
+ */
+describe("Users", () => {
+  it("cria um usuário válido", { tags: [CatalogoTags.FLUXO_PRINCIPAL] }, () => {});
+  [
+    { /* caso conhecido */ titulo: "nome estiver ausente", campo: "nome", regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE, bug: true, padrao: /[/*]/ },
+    { titulo: "email estiver ausente", campo: "email", regra: "email-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE, bug: false },
+  ].forEach(({ titulo: nome, regra, tag, /* auxiliar opcional */ bug = false }) => {
+    it(\`rejeita quando \${nome}\`, { tags: [tag, /* vínculo canônico */ \`@regra:\${regra}\`, ...(bug ? ["@bug"] : [])] }, () => {});
+  });
+  [
+    { titulo: "telefone estiver ausente", regra: "telefone-obrigatorio", bug: true },
+    { titulo: "documento estiver ausente", regra: "documento-obrigatorio" },
+  ].forEach(({ titulo, regra, opcoes = {}, bug = false }) => {
+    it(\`rejeita quando \${titulo}\${bug ? " com bug" : ""}\`, { tags: [CatalogoTags.OBRIGATORIEDADE, \`@regra:\${regra}\`, ...(bug ? ["@bug"] : [])] }, () => {});
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.valid, true);
+    assert.equal(result.summary.tests, 3);
+    assert.equal(result.summary.testDeclarations, 3);
+    assert.equal(result.summary.runtimeTests, 5);
+    assert.equal(result.coverage.totals.logicalCases, 4);
+    assert.equal(result.coverage.totals.runtimeTests, 5);
+    assert.deepEqual(
+      result.tests.flatMap((item) => item.logicalCases.map((logicalCase) => logicalCase.title)),
+      [
+        "rejeita quando nome estiver ausente",
+        "rejeita quando email estiver ausente",
+        "rejeita quando telefone estiver ausente com bug",
+        "rejeita quando documento estiver ausente",
+      ],
+    );
+    const source = await fs.readFile(path.join(fixture.root, "cypress/e2e/apis/users/crud.cy.js"), "utf8");
+    const expectedCaseLines = [
+      'titulo: "nome estiver ausente"',
+      'titulo: "email estiver ausente"',
+      'titulo: "telefone estiver ausente"',
+      'titulo: "documento estiver ausente"',
+    ].map((marker) => source.slice(0, source.indexOf(marker)).split(/\r?\n/).length);
+    assert.deepEqual(
+      result.tests.flatMap((item) => item.logicalCases.map((logicalCase) => logicalCase.line)),
+      expectedCaseLines,
+    );
+    assert.equal(result.coverage.byTag["@fluxo-principal"], 1);
+    assert.equal(result.coverage.byTag["@obrigatoriedade"], 2);
+    assert.equal(result.coverage.byDirectTestTag["@fluxo-principal"], 1);
+    assert.equal(result.coverage.byDirectTestTag["@obrigatoriedade"] ?? 0, 0);
+    assert.equal(result.coverage.byLogicalCaseTag["@obrigatoriedade"], 4);
+    assert.deepEqual(
+      result.coverage.rulesCovered.map((item) => item.id),
+      ["nome-obrigatorio", "email-obrigatorio", "telefone-obrigatorio", "documento-obrigatorio"],
+    );
+    const declarationsById = new Map(result.tests.map((item) => [item.id, item]));
+    const endpointRefs = result.coverage.coverageByEndpoint.flatMap((item) => item.testRefs);
+    assert.ok(endpointRefs.length >= 5);
+    for (const reference of endpointRefs) {
+      const declaration = declarationsById.get(reference.id);
+      assert.ok(declaration, `referência aponta para declaração inexistente: ${reference.id}`);
+      if (reference.logicalCaseId) {
+        const logicalCase = declaration.logicalCases.find((item) => item.id === reference.logicalCaseId);
+        assert.ok(logicalCase, `caso lógico inexistente: ${reference.id}/${reference.logicalCaseId}`);
+        assert.equal(reference.line, logicalCase.line);
+      }
+    }
+    assert.equal(endpointRefs.filter((reference) => reference.logicalCaseId).length, 4);
+    assert.equal(
+      new Set(endpointRefs.map((reference) => `${reference.id}/${reference.logicalCaseId ?? "direct"}`)).size,
+      endpointRefs.length,
+    );
+    assert.equal(result.catalog.counts.OBRIGATORIEDADE, 4);
+    assert.equal(result.violations.some((item) => item.code.endsWith("_DYNAMIC")), false);
+    assert.equal(
+      result.tests.flatMap((item) => item.logicalCases).filter((item) => item.tags.includes("@bug")).length,
+      2,
+    );
+    assert.equal(result.warnings.filter((item) => item.code === "BUG_TAG_PRESENT").length, 2);
+    assert.deepEqual(
+      result.coverage.aiNextActions
+        .filter((item) => item.type === "bug-follow-up")
+        .map((item) => Number(item.evidence.split(":").at(-1))),
+      [expectedCaseLines[0], expectedCaseLines[2]],
+    );
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core expande const local literal quando ela só é declarada e iterada", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra origem-aceita operation=POST field=origem condition=allowed status=201
+ */
+describe("Users", () => {
+  it("cria com origem padrão", { tags: [CatalogoTags.FLUXO_PRINCIPAL] }, () => {});
+  const origensAceitas = [
+    { titulo: "portal" },
+    { titulo: "aplicativo" },
+  ];
+  origensAceitas.forEach((caso) => {
+    it(\`aceita \${caso.titulo}\`, { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:origem-aceita"] }, () => {});
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.valid, true);
+    assert.equal(result.summary.tests, 2);
+    assert.equal(result.summary.runtimeTests, 3);
+    assert.equal(result.coverage.totals.logicalCases, 2);
+    assert.equal(result.tests[1].source, "data-driven-local-const-array");
+    assert.deepEqual(result.tests[1].logicalCases.map((item) => item.title), ["aceita portal", "aceita aplicativo"]);
+    assert.deepEqual(result.coverage.rulesCovered.map((item) => item.id), ["origem-aceita"]);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core mantém metadados dinâmicos quando a prova literal não é segura", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ */
+describe("Users", () => {
+  const casosConst = [{ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE }];
+  casosConst.push({ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE });
+  casosConst.forEach(({ regra, tag }) => {
+    it("const mutável", { tags: [tag, \`@regra:\${regra}\`] }, () => {});
+  });
+  [
+    { regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE, ...sobrescritas },
+  ].forEach(({ regra, tag }) => {
+    it("spread pode sobrescrever metadados", { tags: [tag, \`@regra:\${regra}\`] }, () => {});
+  });
+  [{ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE }].forEach((caso) => {
+    it("binding diferente", { tags: [outro.tag, \`@regra:\${outro.regra}\`] }, () => {});
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    const dynamicCodes = result.violations
+      .filter((item) => item.code.endsWith("_DYNAMIC"))
+      .map((item) => item.code);
+    assert.equal(dynamicCodes.filter((code) => code === "CATALOG_TAG_DYNAMIC").length, 3);
+    assert.equal(dynamicCodes.filter((code) => code === "RULE_TAG_DYNAMIC").length, 3);
+    assert.equal(result.summary.tests, 3);
+    assert.equal(result.summary.runtimeTests, 0);
+    assert.equal(result.coverage.totals.logicalCases, 0);
+    assert.equal(result.violations.filter((item) => item.code === "DATA_DRIVEN_UNRESOLVED").length, 3);
+    assert.deepEqual(result.coverage.rulesCovered, []);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core não atribui cobertura a um gerador data-driven vazio", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ */
+describe("Users", () => {
+  [].forEach(() => {
+    it("nunca é registrado pelo Cypress", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.summary.tests, 1);
+    assert.equal(result.summary.testDeclarations, 1);
+    assert.equal(result.summary.runtimeTests, 0);
+    assert.equal(result.coverage.totals.runtimeTests, 0);
+    assert.equal(result.catalog.counts.OBRIGATORIEDADE, 0);
+    assert.deepEqual(result.coverage.rulesCovered, []);
+    assert.deepEqual(result.coverage.rulesMissing.map((item) => item.id), ["nome-obrigatorio"]);
+    assert.equal(result.violations.some((item) => item.code === "NO_ACTIVE_TESTS"), true);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core bloqueia geradores cuja cardinalidade não pode ser provada", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ */
+describe("Users", () => {
+  const casos = [];
+  preparar(casos);
+  casos.forEach(() => {
+    it("array externo potencialmente vazio", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  });
+  [/* sem objetos comprováveis */].forEach(() => {
+    it("array inline sem caso comprovável", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  });
+  [].map(() => {
+    it("map vazio não registra caso", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  });
+  [].forEach?.(() => {
+    it("forEach opcional vazio não registra caso", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  });
+  [].forEach.call([], () => {
+    it("forEach.call vazio não registra caso", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  });
+  []["forEach"](() => {
+    it("forEach por colchetes vazio não registra caso", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  });
+  for (const caso of []) {
+    it(\`for-of vazio não registra \${caso}\`, { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  }
+  for (const semBloco of [])
+    it(\`for-of sem bloco não registra \${semBloco}\`, { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  while (false)
+    it("while sem bloco não registra caso", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+  const casosFiltrados = [
+    { enabled: true, regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE },
+    { enabled: false, regra: "regra-inexistente", tag: CatalogoTags.FLUXO_PRINCIPAL },
+  ].filter((caso) => caso.enabled);
+  casosFiltrados.forEach((caso) => {
+    it("inicializador transformado", { tags: [caso.tag, \`@regra:\${caso.regra}\`] }, () => {});
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.summary.tests, 10);
+    assert.equal(result.summary.runtimeTests, 0);
+    assert.equal(result.violations.filter((item) => item.code === "DATA_DRIVEN_UNRESOLVED").length, 10);
+    assert.deepEqual(
+      result.tests.slice(2).map((item) => item.source),
+      [
+        "data-driven-unsupported-iterator",
+        "data-driven-unsupported-iterator",
+        "data-driven-unsupported-iterator",
+        "data-driven-unsupported-iterator",
+        "data-driven-unsupported-loop",
+        "data-driven-unsupported-loop",
+        "data-driven-unsupported-loop",
+        "data-driven-nonliteral-unresolved",
+      ],
+    );
+    assert.equal(result.violations.some((item) => item.code === "NO_ACTIVE_TESTS"), true);
+    assert.equal(result.catalog.counts.OBRIGATORIEDADE, 0);
+    assert.deepEqual(result.coverage.rulesCovered, []);
+    assert.deepEqual(result.coverage.coverageByEndpoint[0].testRefs, []);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core bloqueia callbacks com preâmbulo e invocações condicionais", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ */
+describe("Users", () => {
+  function registrarSuitePorFactory() {
+    describe("Suite não chamada", () => {
+      [{ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE }].forEach((caso) => {
+        it("suite dentro de factory", { tags: [caso.tag, \`@regra:\${caso.regra}\`] }, () => {});
+      });
+    });
+  }
+  function registrarPorFactory() {
+    [
+      { regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE },
+      { regra: "regra-inexistente", tag: CatalogoTags.FLUXO_PRINCIPAL },
+    ].forEach((caso) => {
+      it("factory não comprovada", { tags: [caso.tag, \`@regra:\${caso.regra}\`] }, () => {});
+    });
+  }
+  [{ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE }].forEach(({ regra, tag }) => {
+    tag = CatalogoTags.FLUXO_PRINCIPAL;
+    regra = "regra-inexistente";
+    it("bindings reatribuídos", { tags: [tag, \`@regra:\${regra}\`] }, () => {});
+  });
+  [{ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE }].forEach((caso) => {
+    const alias = caso;
+    alias.tag = CatalogoTags.FLUXO_PRINCIPAL;
+    it("binding escapa por alias", { tags: [caso.tag, \`@regra:\${caso.regra}\`] }, () => {});
+  });
+  [{ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE }].forEach(({ regra, tag }) => {
+    {
+      const tag = CatalogoTags.FLUXO_PRINCIPAL;
+      const regra = "regra-inexistente";
+      it("bindings sombreados", { tags: [tag, \`@regra:\${regra}\`] }, () => {});
+    }
+  });
+  if (false) {
+    [{ regra: "nome-obrigatorio" }].forEach(({ regra }) => {
+      it("gerador dentro de if", { tags: [CatalogoTags.OBRIGATORIEDADE, \`@regra:\${regra}\`] }, () => {});
+    });
+  }
+  false && [{ regra: "nome-obrigatorio" }].forEach(({ regra }) => {
+    it("gerador em expressão condicional", { tags: [CatalogoTags.OBRIGATORIEDADE, \`@regra:\${regra}\`] }, () => {});
+  });
+  [{ regra: "nome-obrigatorio", ativo: false }].forEach(({ regra, ativo }) => {
+    if (ativo) it("registro condicional", { tags: [CatalogoTags.OBRIGATORIEDADE, \`@regra:\${regra}\`] }, () => {});
+  });
+  [{ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE }].forEach((caso) => {
+    it((caso.tag = CatalogoTags.FLUXO_PRINCIPAL, caso.regra = "regra-inexistente", "título com efeito"),
+      { tags: [caso.tag, \`@regra:\${caso.regra}\`] }, () => {});
+  });
+  [{ regra: "nome-obrigatorio", tag: CatalogoTags.OBRIGATORIEDADE }].forEach((caso) => {
+    it("config com efeito", {
+      before: (caso.tag = CatalogoTags.FLUXO_PRINCIPAL, caso.regra = "regra-inexistente", true),
+      tags: [caso.tag, \`@regra:\${caso.regra}\`],
+    }, () => {});
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.summary.tests, 10);
+    assert.equal(result.summary.runtimeTests, 0);
+    assert.equal(result.coverage.totals.logicalCases, 0);
+    assert.equal(result.violations.filter((item) => item.code === "DATA_DRIVEN_UNRESOLVED").length, 10);
+    assert.deepEqual(result.coverage.rulesCovered, []);
+    assert.equal(result.catalog.counts.OBRIGATORIEDADE, 0);
+    assert.equal(result.violations.some((item) => item.code === "NO_ACTIVE_TESTS"), true);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core aceita somente o template dinâmico @regra exato", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ */
+describe("Users", () => {
+  [{ regra: "nome-obrigatorio" }].forEach(({ regra }) => {
+    it("interpolação dentro de string comum", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:\${regra}"] }, () => {});
+    it("template com sufixo", { tags: [CatalogoTags.OBRIGATORIEDADE, \`@regra:\${regra}-extra\`] }, () => {});
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.summary.runtimeTests, 1);
+    assert.equal(result.violations.some((item) => item.code === "RULE_TAG_INVALID"), true);
+    assert.equal(result.violations.some((item) => item.code === "RULE_TAG_DYNAMIC"), true);
+    assert.deepEqual(result.coverage.rulesCovered, []);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core não ignora expressão de tag auxiliar não comprovada", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api GET /users
+ */
+describe("Users", () => {
+  it("lista usuários", { tags: [CatalogoTags.FLUXO_PRINCIPAL] }, () => {});
+  it("usa auxiliar condicional", { tags: [CatalogoTags.OBRIGATORIEDADE, falha ? "@bug" : "@seguranca"] }, () => {});
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.violations.some((item) => item.code === "AUXILIARY_TAG_DYNAMIC"), true);
+    assert.equal(result.tests[1].hasBug, false);
+    assert.equal(result.tests[1].hasSecurity, false);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core não resolve parcialmente múltiplas regras dinâmicas", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ * @regra email-obrigatorio operation=POST field=email condition=missing status=400
+ */
+describe("Users", () => {
+  [{ primeira: "nome-obrigatorio", segunda: "email-obrigatorio" }].forEach(({ primeira, segunda }) => {
+    it("duas regras", { tags: [CatalogoTags.OBRIGATORIEDADE, \`@regra:\${primeira}\`, \`@regra:\${segunda}\`] }, () => {});
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.summary.runtimeTests, 0);
+    assert.equal(result.coverage.totals.logicalCases, 0);
+    assert.equal(result.violations.some((item) => item.code === "RULE_TAG_DYNAMIC"), true);
+    assert.equal(result.violations.some((item) => item.code === "RULE_TAG_MULTIPLE"), true);
+    assert.deepEqual(result.coverage.rulesCovered, []);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core não transforma loops data-driven aninhados em uma contagem parcial", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ */
+describe("Users", () => {
+  [{ grupo: "a" }, { grupo: "b" }].forEach(({ grupo }) => {
+    [{ caso: 1 }, { caso: 2 }].forEach(({ caso }) => {
+      it(\`combinação \${grupo}-\${caso}\`, { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+    });
+  });
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.summary.tests, 1);
+    assert.equal(result.summary.runtimeTests, 0);
+    assert.equal(result.coverage.totals.logicalCases, 0);
+    assert.equal(result.catalog.counts.OBRIGATORIEDADE, 0);
+    assert.equal(result.violations.some((item) => item.code === "DATA_DRIVEN_UNRESOLVED"), true);
+    assert.equal(result.violations.some((item) => item.code === "NO_ACTIVE_TESTS"), true);
+    assert.deepEqual(result.coverage.rulesCovered, []);
+    assert.deepEqual(result.coverage.coverageByEndpoint[0].testRefs, []);
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core mantém IDs distintos para declarações na mesma linha", async () => {
+  const fixture = await createProject();
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api POST /users
+ * @regra nome-obrigatorio operation=POST field=nome condition=missing status=400
+ */
+describe("Users", () => {
+  it("primeiro", { tags: [CatalogoTags.FLUXO_PRINCIPAL, "@regra:nome-obrigatorio"] }, () => {}); it("segundo", { tags: [CatalogoTags.OBRIGATORIEDADE, "@regra:nome-obrigatorio"] }, () => {});
+});
+`,
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    assert.equal(result.summary.tests, 2);
+    assert.equal(result.summary.testDeclarations, 2);
+    assert.equal(new Set(result.tests.map((item) => item.declarationId)).size, 2);
+    assert.deepEqual(result.tests.map((item) => item.id), ["T001", "T002"]);
+    assert.deepEqual(result.coverage.coverageByEndpoint[0].testRefs.map((item) => item.id), ["T001", "T002"]);
   } finally {
     await fs.rm(fixture.root, { recursive: true, force: true });
   }
@@ -277,6 +860,10 @@ test("qa-report preserva relatório JSON e HTML sem agir como gate", async () =>
     assert.ok(Array.isArray(json.coverage.coverageByEndpoint));
     assert.ok(Array.isArray(json.coverage.endpointMatrix));
     assert.match(html, /Cobertura do catálogo/);
+    assert.match(html, /Declarações it/);
+    assert.match(html, /Casos registrados/);
+    assert.match(html, /Casos ativos/);
+    assert.match(html, /Casos data-driven/);
     assert.match(html, /DIRECT_CY_REQUEST/);
     assert.match(html, /UNRESOLVED_TEMPLATE_PLACEHOLDER/);
   } finally {
@@ -292,6 +879,7 @@ test("qa-report bloqueia credenciais hardcoded e redige o valor antes de JSON e 
   const titleOnlyCanary = "titleOnlySecret_6Qp47";
   const supportOnlyCanary = "supportOnlySecret_2Vr58";
   const authHelperCanary = "authHelperSecret_8Ns63";
+  const shortCanary = "abcde";
   const jwtCanary = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJxYUFwaUp3dENhbmFyeSJ9.signatureCanary98";
   const privateKeyCanary = "privateKeyCanary_3Ty91";
   try {
@@ -303,7 +891,7 @@ import { authHeader } from "../../../support/api/auth.js";
 /**
  * @contrato users
  * @api GET /reset/${jwtCanary}
- * @resumo Nunca copie ${canary} para um relatório.
+ * @resumo Credencial curta ${shortCanary}
  * @campo senha example=${jsdocFieldCanary}
  * @regra segredo-jsdoc operation=GET endpoint=/users status=401 password=${jsdocPasswordCanary}
  * @permissao Authorization=Bearer ${canary}
@@ -322,7 +910,9 @@ describe("Users", () => {
     await writeFile(
       fixture.root,
       "cypress/e2e/apis/users/_support/secret-helper.js",
-      `export const apiKey = "${supportOnlyCanary}";\n`,
+      `export const apiKey = "${supportOnlyCanary}";
+export const password = "${shortCanary}";
+`,
     );
     await writeFile(
       fixture.root,
@@ -351,6 +941,7 @@ export const authHeader = { Authorization: clientSecret };
       authHelperCanary,
       jwtCanary,
       privateKeyCanary,
+      shortCanary,
     ]) {
       assert.equal(JSON.stringify(analysis).includes(secret), false);
       assert.equal(JSON.stringify(analysis.contract).includes(secret), false);
@@ -392,6 +983,7 @@ export const authHeader = { Authorization: clientSecret };
       authHelperCanary,
       jwtCanary,
       privateKeyCanary,
+      shortCanary,
     ]) {
       assert.equal(jsonText.includes(secret), false);
       assert.equal(html.includes(secret), false);
@@ -411,6 +1003,7 @@ test("qa-core não trata nomes de env e placeholders explícitos como credenciai
       fixture.root,
       "cypress/e2e/apis/users/_support/env-safe.js",
       [
+        '/** @campo api_token type=string required=true secret=true */',
         'export const token = "API_TOKEN";',
         'export const password = "{{API_PASSWORD}}";',
         'export const clientSecret = "<CLIENT_SECRET>";',
@@ -418,6 +1011,7 @@ test("qa-core não trata nomes de env e placeholders explícitos como credenciai
         'export const jwt = "${TOKEN}";',
         'export const apiKey = "__API_KEY__";',
         'export const authorization = `Bearer ${process.env.API_TOKEN}`;',
+        'export const invalidHeaders = { Authorization: "Bearer __INVALID_TEST_TOKEN__" };',
         'export const PROPERTY_LEVEL_AUTHORIZATION = "@property-level-authorization";',
         'export const passwordEnvName = "QA_API_PASSWORD";',
       ].join("\n"),
@@ -431,6 +1025,72 @@ test("qa-core não trata nomes de env e placeholders explícitos como credenciai
       analysis.violations.filter((item) => item.code === "HARDCODED_SECRET"),
       [],
     );
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-core preserva secret=true como classificação e protege valores do campo marcado", async () => {
+  const fixture = await createProject();
+  const canary = "opaqueFieldSecret_8Jm42";
+  try {
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/crud.cy.js",
+      `import { CatalogoTags } from "./_support/catalogo.js";
+/**
+ * @contrato users
+ * @api GET /users
+ * @campo identificador_opaco type=string required=true secret=true example=${canary}
+ * @campo senha type=string required=true secret=true example=a
+ * @permissao token a
+ */
+describe("Users", () => {
+  it("Token expirado", { tags: [CatalogoTags.FLUXO_PRINCIPAL] }, () => {});
+  it("Credencial inválida", { tags: [CatalogoTags.OBRIGATORIEDADE] }, () => {});
+});
+`,
+    );
+    await writeFile(
+      fixture.root,
+      "cypress/e2e/apis/users/_support/boolean-lookalikes.js",
+      [
+        'export const password = "true";',
+        'export const apiKey = "false";',
+        'export const token = "null";',
+        'export const clientSecret = "undefined";',
+        'export const senha = "a";',
+      ].join("\n"),
+    );
+
+    const result = await analyzeSuite({
+      projectRoot: fixture.root,
+      sourceDir: fixture.suiteDir,
+      catalogPath: fixture.catalogPath,
+    });
+    const serialized = JSON.stringify(result);
+    const secretViolations = result.violations.filter((item) => item.code === "HARDCODED_SECRET");
+    const source = await fs.readFile(path.join(fixture.root, "cypress/e2e/apis/users/crud.cy.js"), "utf8");
+    const narrativeLines = ["Token expirado", "Credencial inválida"].map(
+      (marker) => source.slice(0, source.indexOf(marker)).split(/\r?\n/).length,
+    );
+    assert.ok(secretViolations.length >= 5);
+    assert.equal(secretViolations.some((item) => narrativeLines.includes(item.line)), false);
+    assert.equal(serialized.includes(canary), false);
+    assert.equal(result.contract.fields[0].secret, true);
+    assert.equal(result.contract.fields[0].attributes.secret, true);
+    assert.match(result.contract.fields[0].details, /secret=true/);
+    assert.equal(result.sourceDir, "cypress/e2e/apis/users");
+    assert.equal(result.contract.fields[1].secret, true);
+    assert.doesNotMatch(result.contract.fields[1].details, /example=a(?:\s|$)/);
+    assert.notEqual(result.contract.fields[1].attributes.example, "a");
+    assert.equal(serialized.includes("token a"), false);
+    assert.equal(result.contract.permissions[0].description, "token [REDACTED]");
+    assert.equal(serialized.includes("Token expirado"), true);
+    assert.equal(serialized.includes("Credencial inválida"), true);
+    for (const value of ['password = "true"', 'apiKey = "false"', 'token = "null"', 'clientSecret = "undefined"']) {
+      assert.equal(serialized.includes(value), false);
+    }
   } finally {
     await fs.rm(fixture.root, { recursive: true, force: true });
   }

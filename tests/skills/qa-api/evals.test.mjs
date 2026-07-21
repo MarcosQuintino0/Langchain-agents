@@ -265,6 +265,105 @@ test("corpus exige Graphify ao ampliar cobertura de uma suíte existente", () =>
   assert.match(contract, /reindex/i);
 });
 
+test("corpus contrasta divisão semântica comprovada com CRUD pequeno e coeso", () => {
+  const manifest = readJson(resolve(evalRoot, "evals.json"));
+  const lifecycle = manifest.evals.find((item) => item.id === 13);
+  const cohesiveCrud = manifest.evals.find((item) => item.id === 14);
+
+  assert.ok(lifecycle, "eval positivo de divisão semântica ausente");
+  assert.ok(cohesiveCrud, "eval negativo de sobrefatiamento ausente");
+
+  assert.match(lifecycle.prompt, /4 min 40 s/i, "a divisão deve usar duração medida");
+  assert.doesNotMatch(
+    lifecycle.prompt,
+    /(?:reorganize por|fases do ciclo de vida|não organize por)/i,
+    "o prompt não deve revelar a divisão esperada",
+  );
+  assert.equal(
+    lifecycle.files.some((path) => path.includes("graph.json") || path.includes("backend-graph.lock.json")),
+    false,
+    "refatoração estreita e contratualmente completa não deve simular Graphify",
+  );
+  const lifecycleContract = [lifecycle.expected_output, ...lifecycle.assertions].join(" ");
+  for (const expectation of [
+    /divis[aã]o sem[aâ]ntica/i,
+    /ciclo de vida/i,
+    /um [uú]nico _support/i,
+    /n[aã]o.*arquivo por endpoint/i,
+    /(?:terminal|FINISHED|CANCELLED)/i,
+    /um [uú]nico contrato/i,
+    /qa-check/i,
+  ]) {
+    assert.match(lifecycleContract, expectation);
+  }
+
+  assert.match(cohesiveCrud.prompt, /18 segundos/i, "o caso coeso deve usar duração medida");
+  const cohesiveContract = [cohesiveCrud.expected_output, ...cohesiveCrud.assertions].join(" ");
+  for (const expectation of [
+    /um [uú]nico spec/i,
+    /um [uú]nico _support/i,
+    /cinco opera[cç][oõ]es n[aã]o/i,
+    /ponto de partida/i,
+    /n[aã]o.*(?:pagina[cç][aã]o|autentica[cç][aã]o)/i,
+    /matriz/i,
+  ]) {
+    assert.match(cohesiveContract, expectation);
+  }
+
+  const stateMachine = YAML.parse(readFileSync(resolve(fixtureRoot, "project-013", "openapi.yaml"), "utf8"))[
+    "x-state-machine"
+  ];
+  assert.equal(stateMachine.initialState, "PENDING");
+  assert.deepEqual(stateMachine.terminalStates, ["FINISHED", "CANCELLED"]);
+  assert.deepEqual(
+    stateMachine.transitions.map(({ operation, from, to }) => ({ operation, from, to })),
+    [
+      { operation: "POST /jobs/{id}/start", from: ["PENDING"], to: "RUNNING" },
+      { operation: "POST /jobs/{id}/finish", from: ["RUNNING"], to: "FINISHED" },
+      { operation: "POST /jobs/{id}/cancel", from: ["PENDING", "RUNNING"], to: "CANCELLED" },
+    ],
+  );
+  assert.deepEqual(stateMachine.invalidTransition, {
+    status: 409,
+    code: "INVALID_TRANSITION",
+    preservesCurrentState: true,
+  });
+
+  const context = readJson(resolve(fixtureRoot, "project-014", "suite-context.json"));
+  assert.equal(context.observedDurationMs, 18000);
+  assert.equal(context.ciDistributesWholeSpecs, true);
+  assert.equal(context.operations.length, 5);
+  assert.deepEqual(context.confirmedConditionalCapabilities, []);
+  assert.deepEqual(Object.keys(context.sharedCharacteristics).sort(), ["cleanup", "executionPolicy", "oracle", "setup"]);
+});
+
+test("baseline do ciclo de vida preserva estado compartilhado e falhas corrigíveis", () => {
+  const project = resolve(fixtureRoot, "project-013");
+  const checker = resolve(skillRoot, "scripts", "qa-check.mjs");
+  const source = readFileSync(resolve(project, "cypress", "e2e", "jobs.cy.js"), "utf8");
+
+  assert.match(source, /\blet\s+jobId\b/);
+  assert.match(source, /\bbefore\s*\(/);
+  assert.ok((source.match(/\bcy\.request\s*\(/g) ?? []).length >= 4);
+
+  const result = spawnSync(
+    process.execPath,
+    [checker, "--root", project, "--dir", "cypress/e2e", "--json"],
+    { encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  const codes = new Set(report.violations.map((item) => item.code));
+  for (const code of [
+    "CONTRACT_JSDOC_MISSING",
+    "DIRECT_CY_REQUEST",
+    "CATALOG_TAG_MISSING",
+    "CATALOG_CATEGORY_NOT_EVALUATED",
+  ]) {
+    assert.equal(codes.has(code), true, `project-013 deveria expor ${code}`);
+  }
+});
+
 test("baseline da refatoração positiva expõe falhas determinísticas corrigíveis", () => {
   const project = resolve(fixtureRoot, "project-011");
   const checker = resolve(skillRoot, "scripts", "qa-check.mjs");

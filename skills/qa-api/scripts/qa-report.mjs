@@ -277,11 +277,22 @@ async function assertStateOutputIgnored(projectRoot, outputDir) {
 
 function renderHtml(report) {
   const catalogRows = report.catalog.items.map((item) => ({ ...item, count: report.catalog.counts[item.constant] ?? 0 }));
-  const testRows = report.tests.map((test) => ({
-    ...test,
-    catalog: test.catalogConstants.map((item) => `CatalogoTags.${item}`).join(", ") || "—",
-    rules: test.ruleTags.map((item) => `@regra:${item}`).join(", ") || "—",
-  }));
+  const testRows = report.tests.flatMap((test) => {
+    const cases = test.logicalCases.length
+      ? test.logicalCases.map((logicalCase) => ({
+          ...test,
+          title: logicalCase.title,
+          line: logicalCase.line,
+          catalogConstants: logicalCase.catalogTags.map((tag) => tag.replace(/^CatalogoTags\./, "")),
+          ruleTags: logicalCase.ruleTags,
+        }))
+      : [test];
+    return cases.map((item) => ({
+      ...item,
+      catalog: item.catalogConstants.map((constant) => `CatalogoTags.${constant}`).join(", ") || "—",
+      rules: item.ruleTags.map((rule) => `@regra:${rule}`).join(", ") || "—",
+    }));
+  });
   const violationRows = report.violations;
   const warningRows = report.warnings;
   const endpointRows = report.coverage.endpointMatrix.map((item) => ({
@@ -305,7 +316,7 @@ function renderHtml(report) {
     status: note.status,
     reason: note.reason || "—",
   }));
-  const bugRows = report.coverage.bugs.map((item) => ({ title: item.title, file: item.file, line: item.line }));
+  const bugRows = report.coverage.bugs.map((item) => ({ title: item.title, file: item.file, line: item.caseLine ?? item.line }));
   const actionRows = report.aiNextActions.map((item) => ({
     priority: item.priority,
     type: item.type,
@@ -358,7 +369,10 @@ function renderHtml(report) {
   <div class="summary">
     ${[
       ["Specs", report.summary.specs],
-      ["Testes", report.summary.tests],
+      ["Declarações it", report.summary.testDeclarations ?? report.summary.tests],
+      ["Casos registrados", report.summary.runtimeTests ?? report.summary.tests],
+      ["Casos ativos", report.coverage.totals.activeRuntimeTests ?? 0],
+      ["Casos data-driven", report.coverage.totals.logicalCases ?? 0],
       ["Contratos", report.summary.contracts],
       ["Violações", report.summary.violations],
       ["Alertas", report.summary.warnings],

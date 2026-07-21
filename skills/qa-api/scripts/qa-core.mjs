@@ -144,8 +144,6 @@ function findHardcodedSecrets(spec) {
 
   const authorizationText = /\bauthorization\s*(?:=|:)\s*(?:Bearer|Basic)\s+([^\s,;}]+)/gi;
   for (const match of spec.content.matchAll(authorizationText)) register(match, "authorization", match[1]);
-  const authorizationScheme = /\b(Bearer|Basic)\s+([A-Za-z0-9._~+/=-]+)/gi;
-  for (const match of spec.content.matchAll(authorizationScheme)) register(match, "authorization", match[2]);
   const urlCredential = new RegExp(`[?&](${SECRET_KEY_SOURCE})=([^&\\s"'\`]+)`, "gi");
   for (const match of spec.content.matchAll(urlCredential)) register(match, match[1], match[2]);
 
@@ -157,18 +155,24 @@ function findHardcodedSecrets(spec) {
     for (const match of literal.value.matchAll(contextual)) {
       register({ index: literal.index + 1 + match.index }, match[1], match[2]);
     }
-    const prefixed = new RegExp(`^\\s*(${SECRET_KEY_SOURCE})[ \\t]+([^\\s,;}]+)\\s*$`, "i").exec(literal.value);
-    if (prefixed) register({ index: literal.index + 1 }, prefixed[1], prefixed[2]);
   }
 
   for (const commentMatch of spec.content.matchAll(/\/\*\*[\s\S]*?\*\//g)) {
     const comment = commentMatch[0];
     const unquoted = new RegExp(`\\b(${SECRET_KEY_SOURCE})\\s*(?:=|:)\\s*([^\\s,"'\`;}\\]]+)`, "gi");
-    for (const match of comment.matchAll(unquoted)) register(match, match[1], match[2], commentMatch.index);
+    for (const match of comment.matchAll(unquoted)) {
+      const lineStart = comment.lastIndexOf("\n", match.index) + 1;
+      const lineEnd = comment.indexOf("\n", match.index);
+      const line = comment.slice(lineStart, lineEnd === -1 ? comment.length : lineEnd);
+      const sensitivityFlag = normalizedSecretKey(match[1]) === "secret" && /^(?:true|false)$/i.test(match[2]);
+      if (sensitivityFlag && /@campo\b/i.test(line)) continue;
+      register(match, match[1], match[2], commentMatch.index);
+    }
 
-    const sensitiveField = new RegExp(`@campo[ \\t]+(${SECRET_KEY_SOURCE})\\b([^\\r\\n]*)`, "gi");
+    const sensitiveField = /@campo[ \t]+([A-Za-z_$][\w$.-]*)\b([^\r\n]*)/gi;
     for (const fieldMatch of comment.matchAll(sensitiveField)) {
       const details = fieldMatch[2] ?? "";
+      if (!isSensitiveKey(fieldMatch[1]) && !/\bsecret\s*=\s*true\b/i.test(details)) continue;
       const example = /\b(?:example|default|value|valor|sample|fixture)\s*=\s*(?:(["'`])((?:\\.|(?!\1).)*)\1|([^\s,;}]+))/gi;
       for (const valueMatch of details.matchAll(example)) {
         register(
@@ -193,8 +197,13 @@ function findHardcodedSecrets(spec) {
   ];
 }
 
+function isGloballyReplaceableSecret(value) {
+  const candidate = String(value ?? "");
+  return candidate.length >= 6 && !/^(?:true|false|null|undefined)$/i.test(candidate);
+}
+
 function safeRedactionMarker(secretValues) {
-  const secrets = secretValues.filter(Boolean);
+  const secrets = secretValues.filter(isGloballyReplaceableSecret);
   return [REDACTED_SECRET, "<MASKED>", "***", "•••", ""].find(
     (candidate) => secrets.every((secret) => !candidate.includes(secret)),
   );
@@ -202,30 +211,80 @@ function safeRedactionMarker(secretValues) {
 
 function redactString(value, secretValues, marker) {
   let redacted = String(value);
-  for (const secret of [...new Set(secretValues)].sort((left, right) => right.length - left.length)) {
+  const exactSecret = secretValues.find((secret) => redacted.trim() === String(secret));
+  if (exactSecret !== undefined) {
+    const leading = redacted.match(/^\s*/)?.[0] ?? "";
+    const trailing = redacted.match(/\s*$/)?.[0] ?? "";
+    return `${leading}${marker}${trailing}`;
+  }
+  const replaceableSecrets = secretValues.filter(isGloballyReplaceableSecret);
+  for (const secret of [...new Set(replaceableSecrets)].sort((left, right) => right.length - left.length)) {
     redacted = redacted.replaceAll(secret, marker);
+  }
+  const shortDelimitedSecrets = secretValues.filter((secret) => {
+    const candidate = String(secret ?? "");
+    return candidate.length >= 3 && candidate.length <= 5 && !/^(?:true|false|null|undefined)$/i.test(candidate);
+  });
+  for (const secret of [...new Set(shortDelimitedSecrets)].sort((left, right) => right.length - left.length)) {
+    redacted = redacted.replace(
+      new RegExp(`(?<![A-Za-z0-9_])${regexEscape(secret)}(?![A-Za-z0-9_])`, "g"),
+      marker,
+    );
   }
   redacted = redacted.replace(JWT_LITERAL, marker).replace(PRIVATE_KEY_BLOCK, marker);
   const inlineSecret = new RegExp(
     `((?:${SECRET_KEY_SOURCE})\\s*(?::|=)\\s*)(["'\`]?)((?:Bearer|Basic)\\s+)?([^\\s,"'\`;}]+)`,
     "gi",
   );
-  return redacted.replace(inlineSecret, (match, prefix, quote, scheme = "", credential) =>
-    isSafeSecretReference(`${scheme}${credential}`) ? match : `${prefix}${quote}${scheme}${marker}`,
+  redacted = redacted.replace(inlineSecret, (match, prefix, quote, scheme = "", credential) => {
+    if (/^secret\s*(?::|=)/i.test(prefix.trim()) && /^(?:true|false)$/i.test(credential)) return match;
+    return isSafeSecretReference(`${scheme}${credential}`) ? match : `${prefix}${quote}${scheme}${marker}`;
+  });
+  return redacted;
+}
+
+function redactClassifiedFieldText(value, marker) {
+  const withClassifiedValues = String(value).replace(
+    /(\b(?:example|default|value|valor|sample|fixture)\s*=\s*)(?:(["'`])((?:\\.|(?!\2).)*)\2|([^\s,;}]+))/gi,
+    (match, prefix, quote = "") => `${prefix}${quote}${marker}${quote}`,
+  );
+  const prefixedSecret = new RegExp(
+    `^(\\s*(?:${SECRET_KEY_SOURCE})(?:\\s*(?:=|:)\\s*|[ \\t]+)(?:(?:Bearer|Basic)[ \\t]+)?)([^\\s,;}]+)(\\s*)$`,
+    "i",
+  );
+  return withClassifiedValues.replace(prefixedSecret, (match, prefix, credential, suffix) =>
+    isSafeSecretReference(credential) ? match : `${prefix}${marker}${suffix}`,
   );
 }
 
 export function redactSensitiveData(value, secretValues = []) {
   const marker = safeRedactionMarker(secretValues);
-  const visit = (item) => {
-    if (typeof item === "string") return redactString(item, secretValues, marker);
-    if (Array.isArray(item)) return item.map(visit);
+  const classifiedValueKey = /^(?:example|default|value|valor|sample|fixture)$/i;
+  const visit = (item, classifiedField = false) => {
+    if (typeof item === "string") {
+      const redacted = redactString(item, secretValues, marker);
+      return classifiedField ? redactClassifiedFieldText(redacted, marker) : redacted;
+    }
+    if (Array.isArray(item)) return item.map((nested) => visit(nested, classifiedField));
     if (!item || typeof item !== "object") return item;
+    const sensitiveDescriptor =
+      typeof item.name === "string" &&
+      (isSensitiveKey(item.name) || item.secret === true || item.attributes?.secret === true);
     return Object.fromEntries(
-      Object.entries(item).map(([key, nested]) => [
-        key,
-        isSensitiveKey(key) && nested !== null && nested !== undefined && nested !== "" ? marker : visit(nested),
-      ]),
+      Object.entries(item).map(([key, nested]) => {
+        const insideSensitiveDescriptor = classifiedField || sensitiveDescriptor;
+        const sensitivityFlag =
+          normalizedSecretKey(key) === "secret" &&
+          (typeof nested === "boolean" || /^(?:true|false)$/i.test(String(nested)));
+        return [
+          key,
+          insideSensitiveDescriptor && classifiedValueKey.test(key) && nested !== null && nested !== undefined
+            ? marker
+            : isSensitiveKey(key) && nested !== null && nested !== undefined && nested !== "" && !sensitivityFlag
+            ? marker
+            : visit(nested, insideSensitiveDescriptor),
+        ];
+      }),
     );
   };
   return visit(value);
@@ -530,12 +589,22 @@ function splitTopLevelArguments(text, offset) {
     if (pairs[char]) stack.push(pairs[char]);
     else if (stack.at(-1) === char) stack.pop();
     else if (char === "," && stack.length === 0) {
-      parts.push({ text: text.slice(start, cursor).trim(), index: offset + start });
+      const raw = text.slice(start, cursor);
+      const leadingWhitespace = raw.search(/\S/);
+      parts.push({
+        text: raw.trim(),
+        index: offset + start + (leadingWhitespace === -1 ? 0 : leadingWhitespace),
+      });
       start = cursor + 1;
     }
     cursor += 1;
   }
-  parts.push({ text: text.slice(start).trim(), index: offset + start });
+  const raw = text.slice(start);
+  const leadingWhitespace = raw.search(/\S/);
+  parts.push({
+    text: raw.trim(),
+    index: offset + start + (leadingWhitespace === -1 ? 0 : leadingWhitespace),
+  });
   return parts;
 }
 
@@ -546,14 +615,6 @@ function firstLiteral(text) {
     return text.slice(cursor + 1, end - 1).replace(/\\([\\'"`])/g, "$1").trim();
   }
   return "(teste sem título literal)";
-}
-
-function literalTags(config) {
-  const tags = [];
-  for (const match of config.matchAll(/(['"`])(@[^\s'"`,}\]]+)\1/g)) {
-    if (!match[2].includes("${")) tags.push(match[2]);
-  }
-  return tags;
 }
 
 function tagsExpression(config) {
@@ -581,6 +642,623 @@ function tagsExpression(config) {
     end += 1;
   }
   return config.slice(start, end).trim();
+}
+
+function findMatchingBackward(text, closeIndex, openChar = "[", closeChar = "]") {
+  let depth = 0;
+  for (let cursor = closeIndex; cursor >= 0; cursor -= 1) {
+    if (text[cursor] === closeChar) depth += 1;
+    if (text[cursor] === openChar) {
+      depth -= 1;
+      if (depth === 0) return cursor;
+    }
+  }
+  return -1;
+}
+
+function callbackBinding(content, openParen, closeParen) {
+  const callback = maskCommentsOnly(content.slice(openParen + 1, closeParen));
+  let cursor = 0;
+  while (/\s/.test(callback[cursor] ?? "")) cursor += 1;
+  if (/^async\b/.test(callback.slice(cursor))) {
+    cursor += "async".length;
+    while (/\s/.test(callback[cursor] ?? "")) cursor += 1;
+  }
+
+  let parameters = "";
+  if (callback[cursor] === "(") {
+    const parametersEnd = findMatching(callback, cursor);
+    if (parametersEnd === -1) return null;
+    parameters = callback.slice(cursor + 1, parametersEnd).trim();
+    cursor = parametersEnd + 1;
+  } else {
+    const identifier = /^[A-Za-z_$][\w$]*/.exec(callback.slice(cursor));
+    if (!identifier) return null;
+    parameters = identifier[0];
+    cursor += identifier[0].length;
+  }
+  while (/\s/.test(callback[cursor] ?? "")) cursor += 1;
+  if (callback.slice(cursor, cursor + 2) !== "=>") return null;
+  const bodyStart = openParen + 1 + cursor + 2;
+  if (!parameters) return { kind: "none", bodyStart };
+
+  if (parameters.startsWith("{")) {
+    const destructuredEnd = findMatching(parameters, 0, "{", "}");
+    if (destructuredEnd !== parameters.length - 1) return null;
+    const destructured = parameters.slice(1, -1);
+    const localToProperty = new Map();
+    const propertyDefaults = new Map();
+    const parts = splitTopLevelArguments(destructured, 0)
+      .map((item) => item.text.trim())
+      .filter(Boolean);
+    for (const part of parts) {
+      const match = /^([A-Za-z_$][\w$]*)(?:\s*:\s*([A-Za-z_$][\w$]*))?(?:\s*=\s*([\s\S]+))?$/.exec(part);
+      if (!match) return null;
+      const property = match[1];
+      localToProperty.set(match[2] ?? property, property);
+      if (match[3]) propertyDefaults.set(property, staticLiteral(match[3]) ?? { kind: "dynamic" });
+    }
+    return { kind: "destructured", localToProperty, propertyDefaults, bodyStart };
+  }
+  return /^[A-Za-z_$][\w$]*$/.test(parameters)
+    ? { kind: "identifier", name: parameters, bodyStart }
+    : null;
+}
+
+function regexEscape(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function localConstArrayContext(content, masked, receiverEnd, forEachIndex, binding) {
+  let receiverStart = receiverEnd;
+  while (receiverStart >= 0 && /[A-Za-z0-9_$]/.test(masked[receiverStart])) receiverStart -= 1;
+  receiverStart += 1;
+  const receiver = masked.slice(receiverStart, receiverEnd + 1);
+  if (!/^[A-Za-z_$][\w$]*$/.test(receiver) || masked[receiverStart - 1] === ".") return null;
+
+  const escaped = regexEscape(receiver);
+  const identifierPattern = `(?<![A-Za-z0-9_$])${escaped}(?![A-Za-z0-9_$])`;
+  const declarationPattern = new RegExp(`\\bconst\\s+${escaped}(?![A-Za-z0-9_$])\\s*=\\s*\\[`, "g");
+  const declarations = [...masked.matchAll(declarationPattern)];
+  const uses = [...masked.matchAll(new RegExp(identifierPattern, "g"))];
+  if (declarations.length !== 1 || uses.length !== 2) return null;
+
+  const declaration = declarations[0];
+  const openIndex = masked.indexOf("[", declaration.index);
+  const closeIndex = openIndex === -1 ? -1 : findMatching(content, openIndex, "[", "]");
+  if (closeIndex === -1 || closeIndex >= receiverStart || declaration.index >= forEachIndex) return null;
+  const betweenDeclarationAndUse = maskCommentsOnly(content.slice(closeIndex + 1, receiverStart));
+  const explicitlyTerminated = /^\s*;\s*$/.test(betweenDeclarationAndUse);
+  const terminatedByAsi = /^[ \t]*(?:\r?\n)[\s]*$/.test(betweenDeclarationAndUse);
+  if (!explicitlyTerminated && !terminatedByAsi) return null;
+  return {
+    arrayText: content.slice(openIndex + 1, closeIndex),
+    arrayOffset: openIndex + 1,
+    receiverStart,
+    binding,
+    evidence: "data-driven-local-const-array",
+  };
+}
+
+function dataDrivenContext(content, masked, testIndex) {
+  const unsupportedIterator = unsupportedIteratorContext(content, masked, testIndex);
+  if (unsupportedIterator) return unsupportedIterator;
+
+  const candidates = [];
+  for (const match of masked.matchAll(/\.\s*forEach\s*\(/g)) {
+    const openParen = masked.indexOf("(", match.index);
+    const closeParen = openParen === -1 ? -1 : findMatching(content, openParen);
+    if (closeParen === -1 || testIndex < openParen || testIndex > closeParen) continue;
+    candidates.push({ matchIndex: match.index, openParen });
+  }
+  if (candidates.length > 1) {
+    return {
+      status: "nested-data-driven-unresolved",
+      evidence: "data-driven-nested-unresolved",
+    };
+  }
+  if (candidates.length === 0) return null;
+  const candidate = candidates[0];
+  const callbackClose = findMatching(content, candidate.openParen);
+  const binding = callbackBinding(content, candidate.openParen, callbackClose);
+  if (!binding) {
+    return {
+      status: "data-driven-unresolved",
+      evidence: "data-driven-callback-unresolved",
+    };
+  }
+  if (!directCallbackTest(masked, binding.bodyStart, testIndex)) {
+    return {
+      status: "data-driven-unresolved",
+      evidence: "data-driven-callback-prelude-unresolved",
+      binding,
+    };
+  }
+
+  let receiverEnd = candidate.matchIndex - 1;
+  while (receiverEnd >= 0 && /\s/.test(masked[receiverEnd])) receiverEnd -= 1;
+  if (masked[receiverEnd] !== "]") {
+    const localConst = localConstArrayContext(content, masked, receiverEnd, candidate.matchIndex, binding);
+    if (localConst) {
+      if (!standaloneDataDrivenInvocation(content, masked, localConst.receiverStart, candidate.matchIndex)) {
+        return {
+          status: "data-driven-unresolved",
+          evidence: "data-driven-conditional-invocation",
+          binding,
+        };
+      }
+      return localConst;
+    }
+    return {
+      status: "data-driven-unresolved",
+      evidence: "data-driven-nonliteral-unresolved",
+      binding,
+    };
+  }
+  const openIndex = findMatchingBackward(masked, receiverEnd, "[", "]");
+  if (openIndex === -1) {
+    return {
+      status: "data-driven-unresolved",
+      evidence: "data-driven-callback-unresolved",
+      binding,
+    };
+  }
+  if (!standaloneDataDrivenInvocation(content, masked, openIndex, candidate.matchIndex)) {
+    return {
+      status: "data-driven-unresolved",
+      evidence: "data-driven-conditional-invocation",
+      binding,
+    };
+  }
+  return {
+    arrayText: content.slice(openIndex + 1, receiverEnd),
+    arrayOffset: openIndex + 1,
+    binding,
+    evidence: "data-driven-inline-array",
+  };
+}
+
+function directCallbackTest(masked, bodyStart, testIndex) {
+  let prefix = masked.slice(bodyStart, testIndex).trim();
+  if (prefix.startsWith("{")) prefix = prefix.slice(1).trim();
+  return prefix.length === 0;
+}
+
+function standaloneDataDrivenInvocation(content, masked, receiverStart, forEachIndex) {
+  let previous = receiverStart - 1;
+  while (/\s/.test(masked[previous] ?? "")) previous -= 1;
+  if (previous >= 0 && ![";", "{", "}"].includes(masked[previous])) return false;
+  return (
+    !insideConditionalControl(content, masked, forEachIndex) &&
+    directRegistrationScope(content, masked, receiverStart)
+  );
+}
+
+function suiteBodyRanges(content, masked) {
+  const ranges = [];
+  const pattern = /\b(?:(?:describe|context)(?:\s*\.\s*(?:skip|only))?|xdescribe|fdescribe)\s*\(/g;
+  for (const match of masked.matchAll(pattern)) {
+    const openParen = masked.indexOf("(", match.index);
+    const closeParen = openParen === -1 ? -1 : findMatching(content, openParen);
+    if (closeParen === -1) continue;
+    const args = splitTopLevelArguments(content.slice(openParen + 1, closeParen), openParen + 1);
+    const callback = args.at(-1);
+    if (!callback) continue;
+    const callbackMasked = maskCommentsAndStrings(callback.text);
+    const arrow = callbackMasked.indexOf("=>");
+    const functionKeyword = /\bfunction\b/.exec(callbackMasked)?.index ?? -1;
+    const searchFrom = arrow === -1 ? functionKeyword : arrow + 2;
+    if (searchFrom === -1) continue;
+    const localBodyStart = callbackMasked.indexOf("{", searchFrom);
+    if (localBodyStart === -1) continue;
+    const bodyStart = callback.index + localBodyStart;
+    const bodyEnd = findMatching(content, bodyStart, "{", "}");
+    if (bodyEnd !== -1) ranges.push({ callStart: match.index, start: bodyStart, end: bodyEnd });
+  }
+  return ranges;
+}
+
+function braceDepth(masked, start, end) {
+  let depth = 0;
+  for (let cursor = start; cursor < end; cursor += 1) {
+    if (masked[cursor] === "{") depth += 1;
+    if (masked[cursor] === "}") depth -= 1;
+  }
+  return depth;
+}
+
+function directRegistrationScope(content, masked, receiverStart) {
+  const suites = suiteBodyRanges(content, masked);
+  const containingSuite = suites
+    .filter((range) => receiverStart > range.start && receiverStart < range.end)
+    .sort((left, right) => right.start - left.start)[0];
+  if (containingSuite) {
+    return (
+      braceDepth(masked, containingSuite.start + 1, receiverStart) === 0 &&
+      directlyRegisteredSuite(masked, suites, containingSuite)
+    );
+  }
+  return braceDepth(masked, 0, receiverStart) === 0;
+}
+
+function directlyRegisteredSuite(masked, suites, suite) {
+  let previous = suite.callStart - 1;
+  while (/\s/.test(masked[previous] ?? "")) previous -= 1;
+  if (previous >= 0 && ![";", "{", "}"].includes(masked[previous])) return false;
+
+  const parent = suites
+    .filter((candidate) =>
+      candidate !== suite && suite.callStart > candidate.start && suite.callStart < candidate.end)
+    .sort((left, right) => right.start - left.start)[0];
+  if (parent) {
+    return (
+      braceDepth(masked, parent.start + 1, suite.callStart) === 0 &&
+      directlyRegisteredSuite(masked, suites, parent)
+    );
+  }
+  return braceDepth(masked, 0, suite.callStart) === 0;
+}
+
+function insideConditionalControl(content, masked, targetIndex) {
+  const parameterized = /\b(?:if|switch|catch|with)\s*\(/g;
+  for (const match of masked.matchAll(parameterized)) {
+    const openParen = masked.indexOf("(", match.index);
+    const closeParen = openParen === -1 ? -1 : findMatching(content, openParen);
+    if (closeParen === -1) continue;
+    let bodyStart = closeParen + 1;
+    while (/\s/.test(masked[bodyStart] ?? "")) bodyStart += 1;
+    const bodyEnd = loopBodyEnd(content, masked, bodyStart);
+    if (bodyEnd !== -1 && targetIndex >= bodyStart && targetIndex <= bodyEnd) return true;
+  }
+
+  const blockOnly = /\b(?:else|try|finally)\b/g;
+  for (const match of masked.matchAll(blockOnly)) {
+    let bodyStart = match.index + match[0].length;
+    while (/\s/.test(masked[bodyStart] ?? "")) bodyStart += 1;
+    const bodyEnd = loopBodyEnd(content, masked, bodyStart);
+    if (bodyEnd !== -1 && targetIndex >= bodyStart && targetIndex <= bodyEnd) return true;
+  }
+  return false;
+}
+
+function unsupportedIteratorContext(content, masked, testIndex) {
+  const visible = maskCommentsOnly(content);
+  const alternativeIteratorPattern = new RegExp(
+    String.raw`(?:\.\s*forEach\s*(?:\?\.\s*|\.\s*(?:call|apply)\s*)|\[\s*["'](?:forEach|map|flatMap|filter|reduce|reduceRight|some|every|find|findIndex|each|times)["']\s*\]\s*(?:\?\.\s*)?)\(`,
+    "g",
+  );
+  for (const match of visible.matchAll(alternativeIteratorPattern)) {
+    const openParen = match.index + match[0].lastIndexOf("(");
+    const closeParen = findMatching(content, openParen);
+    if (closeParen !== -1 && testIndex > openParen && testIndex < closeParen) {
+      return {
+        status: "data-driven-unresolved",
+        evidence: "data-driven-unsupported-iterator",
+      };
+    }
+  }
+
+  const iteratorPattern = /\.\s*(?:map|flatMap|filter|reduce|reduceRight|some|every|find|findIndex|each|times)\s*\(/g;
+  for (const match of masked.matchAll(iteratorPattern)) {
+    const openParen = masked.indexOf("(", match.index);
+    const closeParen = openParen === -1 ? -1 : findMatching(content, openParen);
+    if (closeParen !== -1 && testIndex > openParen && testIndex < closeParen) {
+      return {
+        status: "data-driven-unresolved",
+        evidence: "data-driven-unsupported-iterator",
+      };
+    }
+  }
+
+  const loopPattern = /\b(?:for|while)\s*\(/g;
+  for (const match of masked.matchAll(loopPattern)) {
+    const openParen = masked.indexOf("(", match.index);
+    const closeParen = openParen === -1 ? -1 : findMatching(content, openParen);
+    if (closeParen === -1) continue;
+    let bodyStart = closeParen + 1;
+    while (/\s/.test(masked[bodyStart] ?? "")) bodyStart += 1;
+    const bodyEnd = loopBodyEnd(content, masked, bodyStart);
+    if (bodyEnd !== -1 && testIndex >= bodyStart && testIndex <= bodyEnd) {
+      return {
+        status: "data-driven-unresolved",
+        evidence: "data-driven-unsupported-loop",
+      };
+    }
+  }
+
+  const doPattern = /\bdo\b/g;
+  for (const match of masked.matchAll(doPattern)) {
+    let bodyStart = match.index + match[0].length;
+    while (/\s/.test(masked[bodyStart] ?? "")) bodyStart += 1;
+    const bodyEnd = loopBodyEnd(content, masked, bodyStart);
+    if (bodyEnd !== -1 && testIndex >= bodyStart && testIndex <= bodyEnd) {
+      return {
+        status: "data-driven-unresolved",
+        evidence: "data-driven-unsupported-loop",
+      };
+    }
+  }
+  return null;
+}
+
+function loopBodyEnd(content, masked, bodyStart) {
+  if (masked[bodyStart] === "{") return findMatching(content, bodyStart, "{", "}");
+  const stack = [];
+  const pairs = { "(": ")", "[": "]", "{": "}" };
+  for (let cursor = bodyStart; cursor < masked.length; cursor += 1) {
+    const char = masked[cursor];
+    if (pairs[char]) stack.push(pairs[char]);
+    else if (stack.at(-1) === char) stack.pop();
+    else if (stack.length === 0 && char === ";") return cursor;
+    else if (stack.length === 0 && char === "}") return cursor - 1;
+  }
+  return -1;
+}
+
+function topLevelColon(text) {
+  const stack = [];
+  const pairs = { "(": ")", "[": "]", "{": "}" };
+  for (let cursor = 0; cursor < text.length; cursor += 1) {
+    const char = text[cursor];
+    if (["'", '"', "`"].includes(char)) {
+      cursor = skipQuoted(text, cursor, char) - 1;
+      continue;
+    }
+    if (char === "/" && ["/", "*"].includes(text[cursor + 1])) {
+      cursor = skipComment(text, cursor) - 1;
+      continue;
+    }
+    if (pairs[char]) stack.push(pairs[char]);
+    else if (stack.at(-1) === char) stack.pop();
+    else if (char === ":" && stack.length === 0) return cursor;
+  }
+  return -1;
+}
+
+function staticLiteral(expression) {
+  const value = expression.trim();
+  if (!value) return null;
+  if (["'", '"', "`"].includes(value[0])) {
+    const end = skipQuoted(value, 0, value[0]);
+    if (end !== value.length || (value[0] === "`" && value.includes("${"))) return null;
+    return { kind: "scalar", value: decodedLiteral(value.slice(1, -1)) };
+  }
+  if (/^-?(?:\d+\.?\d*|\.\d+)$/.test(value)) return { kind: "scalar", value: Number(value) };
+  if (/^(?:true|false)$/.test(value)) return { kind: "scalar", value: value === "true" };
+  if (value === "null") return { kind: "scalar", value: null };
+  const catalog = /^CatalogoTags\s*\.\s*([A-Z][A-Z0-9_]*)$/.exec(value);
+  if (catalog) return { kind: "catalog", value: catalog[1] };
+  return null;
+}
+
+function tagElements(tagsConfig) {
+  const expression = maskCommentsOnly(tagsConfig).trim();
+  if (!expression) return [];
+  if (!expression.startsWith("[")) return [expression];
+  const close = findMatching(expression, 0, "[", "]");
+  if (close !== expression.length - 1) return [expression];
+  return splitTopLevelArguments(expression.slice(1, -1), 1)
+    .map((item) => item.text.trim())
+    .filter(Boolean);
+}
+
+function staticCatalogTag(expression) {
+  return /^CatalogoTags\s*\.\s*([A-Z][A-Z0-9_]*)$/.exec(expression.trim())?.[1] ?? "";
+}
+
+function staticTagLiteral(expression) {
+  const parsed = staticLiteral(expression);
+  return parsed?.kind === "scalar" && typeof parsed.value === "string" && parsed.value.startsWith("@")
+    ? parsed.value
+    : "";
+}
+
+function exactDynamicRuleExpression(expression) {
+  return /^`@regra:\$\{\s*([^{}]+?)\s*\}`$/.exec(expression.trim())?.[1] ?? "";
+}
+
+function objectLiteralValues(objectText, objectOffset) {
+  const normalized = maskCommentsOnly(objectText);
+  const trimmed = normalized.trim();
+  if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null;
+  const values = new Map();
+  const innerStart = normalized.indexOf("{") + 1;
+  const inner = normalized.slice(innerStart, normalized.lastIndexOf("}"));
+  for (const property of splitTopLevelArguments(inner, objectOffset + innerStart)) {
+    if (!property.text) continue;
+    const colon = topLevelColon(property.text);
+    if (colon === -1) return null;
+    const rawKey = property.text.slice(0, colon).trim();
+    const key = rawKey.replace(/^(['"])([\s\S]*)\1$/, "$2");
+    if (!/^[A-Za-z_$][\w$]*$/.test(key) || values.has(key)) return null;
+    const parsed = staticLiteral(property.text.slice(colon + 1));
+    values.set(key, parsed ?? { kind: "dynamic" });
+  }
+  return values;
+}
+
+function literalDataCases(context, content) {
+  if (!context || context.status) return null;
+  const items = splitTopLevelArguments(context.arrayText, context.arrayOffset).filter((item) => item.text);
+  if (items.length === 0) return [];
+  const cases = items.map((item, index) => ({
+    id: `case-${String(index + 1).padStart(2, "0")}`,
+    line: lineAt(content, item.index),
+    values: objectLiteralValues(item.text, item.index),
+  }));
+  return cases.every((item) => item.values) ? cases : null;
+}
+
+function bindingProperty(expression, binding) {
+  const candidate = expression.trim();
+  const bare = /^([A-Za-z_$][\w$]*)$/.exec(candidate);
+  if (bare && binding?.kind === "destructured") return binding.localToProperty.get(bare[1]) ?? "";
+  const member = /^([A-Za-z_$][\w$]*)\s*\.\s*([A-Za-z_$][\w$]*)$/.exec(candidate);
+  if (member && binding?.kind === "identifier" && member[1] === binding.name) return member[2];
+  return "";
+}
+
+function conditionalSpreadTag(expression, binding) {
+  const match = /^\.\.\.\(\s*([A-Za-z_$][\w$]*(?:\s*\.\s*[A-Za-z_$][\w$]*)?)\s*\?\s*\[\s*(["'`])(@[^\s"'`,}\]]+)\2\s*\]\s*:\s*\[\s*\]\s*\)$/.exec(
+    expression.trim(),
+  );
+  if (!match) return null;
+  const property = bindingProperty(match[1], binding);
+  return property ? { property, tag: match[3] } : null;
+}
+
+function resolvedConditionalTags(descriptors, values, binding) {
+  const tags = [];
+  for (const descriptor of descriptors) {
+    const parsed = values.has(descriptor.property)
+      ? values.get(descriptor.property)
+      : binding?.propertyDefaults?.get(descriptor.property) ?? { kind: "scalar", value: false };
+    if (parsed?.kind !== "scalar" || typeof parsed.value !== "boolean") return null;
+    if (parsed.value) tags.push(descriptor.tag);
+  }
+  return tags;
+}
+
+function dynamicCatalogBindings(elements, binding, hasStaticCatalog) {
+  let expressions = elements.filter(
+    (item) =>
+      !staticCatalogTag(item) &&
+      !staticTagLiteral(item) &&
+      !item.includes("@regra:") &&
+      !conditionalSpreadTag(item, binding),
+  );
+  if (hasStaticCatalog) {
+    expressions = expressions.filter((item) => Boolean(bindingProperty(item, binding)));
+  }
+  const properties = expressions.map((item) => bindingProperty(item, binding));
+  return {
+    dynamic: expressions.length > 0,
+    properties: properties.filter(Boolean),
+    resolvable: properties.every(Boolean),
+  };
+}
+
+function expandDataDrivenTitle(title, values, binding) {
+  return title.replace(/\$\{\s*([^{}]+?)\s*\}/g, (original, expression) => {
+    const property = bindingProperty(expression, binding);
+    const parsed = values.get(property || expression.trim());
+    if (parsed?.kind === "scalar") return String(parsed.value);
+    const conditional = conditionalTitleDescriptor(expression, binding);
+    if (!conditional) return original;
+    const condition = values.has(conditional.property)
+      ? values.get(conditional.property)
+      : binding?.propertyDefaults?.get(conditional.property);
+    return condition?.kind === "scalar" && typeof condition.value === "boolean"
+      ? condition.value
+        ? conditional.whenTrue
+        : conditional.whenFalse
+      : original;
+  });
+}
+
+function topLevelConditionalParts(expression) {
+  const stack = [];
+  const pairs = { "(": ")", "[": "]", "{": "}" };
+  let question = -1;
+  for (let cursor = 0; cursor < expression.length; cursor += 1) {
+    const char = expression[cursor];
+    if (["'", '"', "`"].includes(char)) {
+      cursor = skipQuoted(expression, cursor, char) - 1;
+      continue;
+    }
+    if (pairs[char]) stack.push(pairs[char]);
+    else if (stack.at(-1) === char) stack.pop();
+    else if (stack.length === 0 && char === "?" && question === -1) question = cursor;
+    else if (stack.length === 0 && char === ":" && question !== -1) {
+      return {
+        condition: expression.slice(0, question),
+        whenTrue: expression.slice(question + 1, cursor),
+        whenFalse: expression.slice(cursor + 1),
+      };
+    }
+  }
+  return null;
+}
+
+function conditionalTitleDescriptor(expression, binding) {
+  const parts = topLevelConditionalParts(expression);
+  if (!parts) return null;
+  const property = bindingProperty(parts.condition, binding);
+  const whenTrue = staticLiteral(parts.whenTrue);
+  const whenFalse = staticLiteral(parts.whenFalse);
+  if (
+    !property ||
+    whenTrue?.kind !== "scalar" ||
+    typeof whenTrue.value !== "string" ||
+    whenFalse?.kind !== "scalar" ||
+    typeof whenFalse.value !== "string"
+  ) return null;
+  return { property, whenTrue: whenTrue.value, whenFalse: whenFalse.value };
+}
+
+function pureDataDrivenTitle(expression, binding) {
+  const value = maskCommentsOnly(expression).trim();
+  if (!["'", '"', "`"].includes(value[0])) return false;
+  if (skipQuoted(value, 0, value[0]) !== value.length) return false;
+  if (value[0] !== "`") return true;
+
+  const inner = value.slice(1, -1);
+  let invalid = false;
+  const withoutInterpolations = inner.replace(/\$\{([^{}]+)\}/g, (original, candidate) => {
+    if (!bindingProperty(candidate, binding) && !conditionalTitleDescriptor(candidate, binding)) invalid = true;
+    return "";
+  });
+  return !invalid && !withoutInterpolations.includes("${");
+}
+
+function pureStaticConfigValue(expression) {
+  const value = maskCommentsOnly(expression).trim();
+  if (!value) return false;
+  if (staticLiteral(value)) return true;
+
+  if (value.startsWith("[") && findMatching(value, 0, "[", "]") === value.length - 1) {
+    return splitTopLevelArguments(value.slice(1, -1), 1)
+      .filter((item) => item.text)
+      .every((item) => pureStaticConfigValue(item.text));
+  }
+
+  if (value.startsWith("{") && findMatching(value, 0, "{", "}") === value.length - 1) {
+    return splitTopLevelArguments(value.slice(1, -1), 1)
+      .filter((item) => item.text)
+      .every((property) => {
+        const colon = topLevelColon(property.text);
+        if (colon === -1) return false;
+        const rawKey = property.text.slice(0, colon).trim();
+        const key = rawKey.replace(/^(['"])([\s\S]*)\1$/, "$2");
+        return /^[A-Za-z_$][\w$]*$/.test(key) && pureStaticConfigValue(property.text.slice(colon + 1));
+      });
+  }
+  return false;
+}
+
+function pureDataDrivenConfig(config, tagsConfig) {
+  const value = maskCommentsOnly(config).trim();
+  if (!value.startsWith("{") || findMatching(value, 0, "{", "}") !== value.length - 1) return false;
+  let tagProperties = 0;
+  for (const property of splitTopLevelArguments(value.slice(1, -1), 1).filter((item) => item.text)) {
+    const colon = topLevelColon(property.text);
+    if (colon === -1) return false;
+    const rawKey = property.text.slice(0, colon).trim();
+    const key = rawKey.replace(/^(['"])([\s\S]*)\1$/, "$2");
+    if (!/^[A-Za-z_$][\w$]*$/.test(key)) return false;
+    const propertyValue = property.text.slice(colon + 1).trim();
+    if (key === "tags") {
+      tagProperties += 1;
+      if (propertyValue !== maskCommentsOnly(tagsConfig).trim()) return false;
+    } else if (!pureStaticConfigValue(propertyValue)) {
+      return false;
+    }
+  }
+  return tagProperties === 1;
+}
+
+function pureDataDrivenRegistration(title, config, tagsConfig, binding) {
+  return pureDataDrivenTitle(title, binding) && pureDataDrivenConfig(config, tagsConfig);
 }
 
 function suiteCallRanges(content, masked) {
@@ -612,16 +1290,53 @@ function extractTests(content, relativeFile) {
     const args = splitTopLevelArguments(content.slice(openIndex + 1, closeIndex), openIndex + 1);
     const config = args.length >= 3 ? args[1].text : "";
     const tagsConfig = tagsExpression(config);
-    const catalogConstants = [
-      ...tagsConfig.matchAll(/\bCatalogoTags\s*\.\s*([A-Z][A-Z0-9_]*)\b/g),
-    ].map((item) => item[1]);
-    const ruleTags = [];
-    for (const ruleMatch of tagsConfig.matchAll(/@regra:([^\s'"`,}\]]*)/g)) {
-      if (!ruleMatch[1].startsWith("${")) ruleTags.push(ruleMatch[1]);
+    const elements = tagElements(tagsConfig);
+    const staticCatalogConstants = elements.map(staticCatalogTag).filter(Boolean);
+    const staticTags = elements.map(staticTagLiteral).filter(Boolean);
+    const staticRuleTags = staticTags
+      .filter((tag) => tag.startsWith("@regra:"))
+      .map((tag) => tag.slice("@regra:".length));
+    const context = dataDrivenContext(content, masked, match.index);
+    if (
+      context &&
+      !context.status &&
+      !pureDataDrivenRegistration(args[0]?.text ?? "", config, tagsConfig, context.binding)
+    ) {
+      context.status = "data-driven-unresolved";
+      context.evidence = "data-driven-registration-expression-unresolved";
     }
-    const dynamicRule = /@regra:\s*\$\{/.test(tagsConfig);
-    const dynamicCatalog = /\b[A-Za-z_$][\w$]*\.tag\b/.test(tagsConfig);
-    const tags = literalTags(tagsConfig);
+    const conditionalTagDescriptors = elements
+      .map((element) => conditionalSpreadTag(element, context?.binding))
+      .filter(Boolean);
+    const unresolvedAuxiliaryElements = elements.filter(
+      (element) =>
+        !staticCatalogTag(element) &&
+        !staticTagLiteral(element) &&
+        !exactDynamicRuleExpression(element) &&
+        !element.includes("@regra:") &&
+        !bindingProperty(element, context?.binding) &&
+        !conditionalSpreadTag(element, context?.binding),
+    );
+    const ruleExpressions = elements.map(exactDynamicRuleExpression).filter(Boolean);
+    const unprovenRuleElements = elements.filter(
+      (element) =>
+        element.includes("@regra:") &&
+        !staticTagLiteral(element).startsWith("@regra:") &&
+        !exactDynamicRuleExpression(element),
+    );
+    const ruleBinding =
+      ruleExpressions.length === 1 && unprovenRuleElements.length === 0
+        ? bindingProperty(ruleExpressions[0], context?.binding)
+        : "";
+    const catalogResolution = dynamicCatalogBindings(
+      elements,
+      context?.binding,
+      staticCatalogConstants.length > 0,
+    );
+    const catalogBindings = catalogResolution.properties;
+    const unresolvedRule = ruleExpressions.length > 0 || unprovenRuleElements.length > 0;
+    const unresolvedCatalog = catalogResolution.dynamic;
+    const declaredRuleTagCount = staticRuleTags.length + ruleExpressions.length + unprovenRuleElements.length;
     const shorthand = match[3] ?? "";
     const declaredMode =
       match[2] === "only" || shorthand === "fit"
@@ -634,24 +1349,142 @@ function extractTests(content, relativeFile) {
       .map((range) => range.mode);
     const insideSkippedSuite = containingSuiteModes.includes("skip");
     const insideFocusedSuite = containingSuiteModes.includes("only");
-    tests.push({
+    const base = {
       title: firstLiteral(args[0]?.text ?? ""),
       file: relativeFile,
       line: lineAt(content, match.index),
       mode: insideSkippedSuite ? "skip" : insideFocusedSuite && declaredMode === "active" ? "only" : declaredMode,
       skipSource: insideSkippedSuite ? "suite" : declaredMode === "skip" ? "test" : "",
-      catalogConstants,
-      ruleTags,
-      tags,
-      hasBug: tags.includes("@bug"),
-      hasSecurity: tags.includes("@seguranca"),
-      dynamicRule,
-      dynamicCatalog,
+      declarationId: `${relativeFile}:${lineAt(content, match.index)}:${match.index}`,
+      catalogConstants: [...new Set(staticCatalogConstants)],
+      ruleTags: [...new Set(staticRuleTags)],
+      declaredRuleTagCount,
+      tags: staticTags,
+      hasBug: staticTags.includes("@bug"),
+      hasSecurity: staticTags.includes("@seguranca"),
+      dynamicRule: unresolvedRule,
+      dynamicCatalog: unresolvedCatalog,
+      dynamicAuxiliaryTags: unresolvedAuxiliaryElements.length > 0,
       logicalCases: [],
-      source: dynamicRule || dynamicCatalog ? "dynamic-unresolved" : "direct",
-    });
+      source: unresolvedRule || unresolvedCatalog ? "dynamic-unresolved" : "direct",
+    };
+
+    const cases = literalDataCases(context, content);
+    if (context?.status) {
+      base.runtimeCaseStatus = context.status;
+      base.source = context.evidence;
+    }
+    if (context && !context.status && cases === null) {
+      base.runtimeCaseStatus = "data-driven-unresolved";
+      base.source = "data-driven-inline-unresolved";
+    }
+    const emptyInlineDataSet = Array.isArray(cases) && cases.length === 0;
+    if (emptyInlineDataSet) {
+      base.runtimeCaseStatus = "empty-inline-array";
+      base.source = "data-driven-empty-inline-array";
+    }
+    const canResolveRule =
+      !unresolvedRule ||
+      (ruleExpressions.length === 1 &&
+        unprovenRuleElements.length === 0 &&
+        ruleBinding &&
+        Array.isArray(cases) &&
+        cases.every((item) => item.values.get(ruleBinding)?.kind === "scalar"));
+    const canResolveCatalog =
+      !unresolvedCatalog ||
+      (catalogResolution.resolvable &&
+        Array.isArray(cases) &&
+        cases.every((item) => catalogBindings.every((binding) => item.values.get(binding)?.kind === "catalog")));
+    const canResolveConditionalTags =
+      conditionalTagDescriptors.length === 0 ||
+      (Array.isArray(cases) &&
+        cases.every((item) => resolvedConditionalTags(conditionalTagDescriptors, item.values, context?.binding) !== null));
+    const canResolveAuxiliaryTags = unresolvedAuxiliaryElements.length === 0;
+    if (
+      Array.isArray(cases) &&
+      cases.length > 0 &&
+      (!canResolveRule || !canResolveCatalog || !canResolveConditionalTags || !canResolveAuxiliaryTags)
+    ) {
+      base.runtimeCaseStatus = "data-driven-unresolved";
+      base.source = "data-driven-metadata-unresolved";
+    }
+
+    if (
+      Array.isArray(cases) &&
+      cases.length > 0 &&
+      canResolveRule &&
+      canResolveCatalog &&
+      canResolveConditionalTags &&
+      canResolveAuxiliaryTags
+    ) {
+      const logicalCases = [];
+      for (const item of cases) {
+        const catalogConstants = [
+          ...staticCatalogConstants,
+          ...catalogBindings.map((binding) => item.values.get(binding).value),
+        ];
+        const ruleTags = [
+          ...staticRuleTags,
+          ...(unresolvedRule ? [String(item.values.get(ruleBinding).value)] : []),
+        ];
+        const title = expandDataDrivenTitle(base.title, item.values, context?.binding);
+        const field = item.values.get("campo");
+        const conditionalTags = resolvedConditionalTags(
+          conditionalTagDescriptors,
+          item.values,
+          context?.binding,
+        );
+        const logicalCase = {
+          id: item.id,
+          title,
+          field: field?.kind === "scalar" ? String(field.value) : "",
+          line: item.line,
+          tags: [
+            ...staticTags,
+            ...conditionalTags,
+            ...catalogConstants.map((constant) => `CatalogoTags.${constant}`),
+            ...ruleTags.map((rule) => `@regra:${rule}`),
+          ],
+          catalogTags: catalogConstants.map((constant) => `CatalogoTags.${constant}`),
+          ruleTags,
+          evidence: context.evidence,
+        };
+        logicalCases.push(logicalCase);
+      }
+      tests.push({
+        ...base,
+        dynamicRule: false,
+        dynamicCatalog: false,
+        logicalCases,
+        source: context.evidence,
+      });
+    } else {
+      tests.push(base);
+    }
   }
   return tests;
+}
+
+function expandLogicalTests(tests) {
+  return tests.flatMap((test) => {
+    if (test.runtimeCaseStatus === "empty-inline-array" || test.runtimeCaseStatus?.includes("unresolved")) return [];
+    if (test.logicalCases.length === 0) return [test];
+    return test.logicalCases.map((logicalCase) => ({
+      ...test,
+      title: logicalCase.title,
+      caseLine: logicalCase.line,
+      catalogConstants: logicalCase.catalogTags
+        .map((tag) => /^CatalogoTags\.([A-Z][A-Z0-9_]*)$/.exec(tag)?.[1] ?? "")
+        .filter(Boolean),
+      ruleTags: logicalCase.ruleTags,
+      tags: logicalCase.tags,
+      hasBug: logicalCase.tags.includes("@bug"),
+      hasSecurity: logicalCase.tags.includes("@seguranca"),
+      logicalCases: [logicalCase],
+      runtimeCaseId: logicalCase.id,
+      source: logicalCase.evidence,
+    }));
+  });
 }
 
 function parseKeyValues(text) {
@@ -670,9 +1503,13 @@ function coerce(value) {
 }
 
 function structuredDetails(details) {
-  const attributes = parseKeyValues(details);
+  const rawAttributes = parseKeyValues(details);
+  const attributes = {
+    ...rawAttributes,
+    ...(Object.hasOwn(rawAttributes, "secret") ? { secret: coerce(rawAttributes.secret) } : {}),
+  };
   return {
-    ...Object.fromEntries(Object.entries(attributes).map(([key, value]) => [key, coerce(value)])),
+    ...Object.fromEntries(Object.entries(rawAttributes).map(([key, value]) => [key, coerce(value)])),
     attributes,
   };
 }
@@ -686,6 +1523,14 @@ function parseCoverageNote(raw) {
     reason: (match?.[3] ?? "").trim(),
     raw,
   };
+}
+
+function structuredPermission(description) {
+  const match = new RegExp(
+    `^(${SECRET_KEY_SOURCE})(?:\\s*(?:=|:)\\s*|[ \\t]+)((?:(?:Bearer|Basic)[ \\t]+)?[^\\s,;}]+)\\s*$`,
+    "i",
+  ).exec(description.trim());
+  return match ? { name: match[1], value: match[2] } : {};
 }
 
 function extractContracts(specs) {
@@ -719,7 +1564,10 @@ function extractContracts(specs) {
         },
       );
       const permissions = [...match[1].matchAll(/(?:^|\n)[ \t]*\*?[ \t]*@permissao[ \t]+([^\r\n]+)/gm)].map(
-        (item) => ({ description: item[1].trim(), raw: item[1].trim() }),
+        (item) => {
+          const description = item[1].trim();
+          return { description, raw: description, ...structuredPermission(description) };
+        },
       );
       const coverageNotes = [...match[1].matchAll(/(?:^|\n)[ \t]*\*?[ \t]*@cobertura[ \t]+([^\r\n]+)/gm)].map(
         (item) => parseCoverageNote(item[1]),
@@ -804,6 +1652,10 @@ function maskCommentsOnly(text) {
         if (output[index] !== "\n" && output[index] !== "\r") output[index] = " ";
       }
       cursor = end;
+      continue;
+    }
+    if (text[cursor] === "/" && isRegexLiteralStart(text, cursor)) {
+      cursor = skipRegexLiteral(text, cursor);
       continue;
     }
     cursor += 1;
@@ -1082,7 +1934,7 @@ function buildAiNextActions({ warnings, rulesMissing, bugs, catalogAssessment, c
       priority: "medium",
       type: "bug-follow-up",
       message: `Acompanhar teste marcado como bug: ${test.title}.`,
-      evidence: `${test.file}:${test.line}`,
+      evidence: `${test.file}:${test.caseLine ?? test.line}`,
     });
   }
   for (const item of catalogAssessment.filter((entry) => entry.status === "not-evaluated")) {
@@ -1100,13 +1952,14 @@ function buildAiNextActions({ warnings, rulesMissing, bugs, catalogAssessment, c
 function buildCoverage({ contract, tests, catalog }) {
   const endpoints = contract.endpoints.map(parseEndpoint);
   const activeTests = tests.filter((test) => test.mode === "active");
-  const ruleById = new Map(contract.rules.map((rule) => [rule.id, rule]));
+  const runtimeTests = expandLogicalTests(tests);
+  const activeRuntimeTests = runtimeTests.filter((test) => test.mode === "active");
   const ruleEndpoint = new Map(
     contract.rules
       .map((rule) => [rule.id, inferEndpointForRule(rule, endpoints)])
       .filter(([, association]) => Boolean(association)),
   );
-  const enrichedTests = tests.map((test, index) => {
+  const enrichTest = (test, id) => {
     const refs = test.ruleTags
       .map((id) => ({ id, association: ruleEndpoint.get(id) }))
       .filter((item) => item.association)
@@ -1129,7 +1982,7 @@ function buildCoverage({ contract, tests, catalog }) {
       .map((constant) => catalog.items.find((item) => item.constant === constant)?.tag)
       .filter(Boolean);
     return {
-      id: `T${String(index + 1).padStart(3, "0")}`,
+      id,
       ...test,
       tags: [...test.catalogConstants.map((constant) => `CatalogoTags.${constant}`), ...test.tags],
       catalogTags: test.catalogConstants.map((constant) => `CatalogoTags.${constant}`),
@@ -1137,15 +1990,45 @@ function buildCoverage({ contract, tests, catalog }) {
       primaryCatalogTag: normalizedTags[0] ?? "",
       endpointRefs: uniqueRefs,
     };
+  };
+  const enrichedTests = tests.map((test, index) => {
+    const logicalCatalogConstants = test.logicalCases.flatMap((item) =>
+      item.catalogTags.map((tag) => /^CatalogoTags\.([A-Z][A-Z0-9_]*)$/.exec(tag)?.[1] ?? "").filter(Boolean),
+    );
+    return enrichTest(
+      {
+        ...test,
+        catalogConstants: [...new Set([...test.catalogConstants, ...logicalCatalogConstants])],
+        ruleTags: [...new Set([...test.ruleTags, ...test.logicalCases.flatMap((item) => item.ruleTags)])],
+      },
+      `T${String(index + 1).padStart(3, "0")}`,
+    );
   });
+  const reportIdByDeclaration = new Map(enrichedTests.map((test) => [test.declarationId, test.id]));
+  const enrichedRuntimeTests = runtimeTests.map((test) =>
+    enrichTest(test, reportIdByDeclaration.get(test.declarationId)),
+  );
 
-  const activeEnrichedTests = enrichedTests.filter((test) => test.mode === "active");
+  const activeEnrichedTests = enrichedRuntimeTests.filter((test) => test.mode === "active");
   const byTag = {};
-  for (const test of activeEnrichedTests) {
+  const byDirectTestTag = {};
+  const byLogicalCaseTag = {};
+  const activeDeclarationIds = new Set(activeEnrichedTests.map((test) => test.declarationId));
+  for (const test of enrichedTests.filter(
+    (item) => item.mode === "active" && activeDeclarationIds.has(item.declarationId),
+  )) {
     for (const constant of test.catalogConstants) {
       byTag[`CatalogoTags.${constant}`] = (byTag[`CatalogoTags.${constant}`] ?? 0) + 1;
       const tag = catalog.items.find((item) => item.constant === constant)?.tag;
       if (tag) byTag[tag] = (byTag[tag] ?? 0) + 1;
+    }
+  }
+  for (const test of activeEnrichedTests) {
+    const target = test.runtimeCaseId ? byLogicalCaseTag : byDirectTestTag;
+    for (const constant of test.catalogConstants) {
+      target[`CatalogoTags.${constant}`] = (target[`CatalogoTags.${constant}`] ?? 0) + 1;
+      const tag = catalog.items.find((item) => item.constant === constant)?.tag;
+      if (tag) target[tag] = (target[tag] ?? 0) + 1;
     }
   }
   const coverageByStatus = {};
@@ -1153,10 +2036,12 @@ function buildCoverage({ contract, tests, catalog }) {
     (coverageByStatus[note.status] ??= []).push(note);
   }
   const catalogAssessment = catalog.items.map((item) => {
-    const testCount = byTag[item.tag] ?? 0;
+    const testCount = byDirectTestTag[item.tag] ?? 0;
+    const logicalCaseCount = byLogicalCaseTag[item.tag] ?? 0;
+    const coveredCount = testCount + logicalCaseCount;
     const note = contract.coverageNotes.find((entry) => entry.id === item.tag);
     const acceptedNote = note && COVERAGE_STATUSES.has(note.status) ? note : null;
-    const status = testCount > 0 ? "covered" : acceptedNote?.status ?? "not-evaluated";
+    const status = coveredCount > 0 ? "covered" : acceptedNote?.status ?? "not-evaluated";
     const nextAction =
       status === "not-evaluated"
         ? `Classificar ${item.tag} como aplicavel, nao-aplicavel ou nao-confirmado.`
@@ -1171,10 +2056,10 @@ function buildCoverage({ contract, tests, catalog }) {
       label: item.label,
       status,
       testCount,
-      logicalCaseCount: 0,
+      logicalCaseCount,
       reason: acceptedNote?.reason ?? note?.reason ?? "",
-      evidence: testCount ? "test-tags" : acceptedNote ? "jsdoc-cobertura" : "none",
-      confidence: testCount || acceptedNote ? "high" : "low",
+      evidence: testCount ? "test-tags" : logicalCaseCount ? "data-driven-cases" : acceptedNote ? "jsdoc-cobertura" : "none",
+      confidence: coveredCount || acceptedNote ? "high" : "low",
       nextAction,
     };
   });
@@ -1182,7 +2067,7 @@ function buildCoverage({ contract, tests, catalog }) {
   const rulesCovered = contract.rules.filter((rule) => coveredRuleIds.has(rule.id));
   const hasUnresolvedDynamicRules = activeEnrichedTests.some((test) => test.dynamicRule);
   const rulesMissing = contract.rules.filter((rule) => !coveredRuleIds.has(rule.id));
-  const bugs = activeEnrichedTests.filter((test) => test.hasBug);
+  const bugs = enrichedRuntimeTests.filter((test) => test.hasBug);
   const gaps = contract.coverageNotes.filter((note) => ["aplicavel", "nao-confirmado"].includes(note.status));
   const warnings = [];
   for (const rawEndpoint of contract.endpoints) {
@@ -1213,7 +2098,9 @@ function buildCoverage({ contract, tests, catalog }) {
   if (enrichedTests.length === 0) warnings.push(warning("NO_TESTS", "high", "Nenhum teste it() foi detectado."));
   for (const test of enrichedTests) {
     if (test.mode === "skip") warnings.push(warning("SKIPPED_TEST", "medium", `Teste ignorado não conta como cobertura: ${test.title}`, test.file, test.line));
-    if (test.hasBug) warnings.push(warning("BUG_TAG_PRESENT", "medium", `Teste marcado com @bug: ${test.title}`, test.file, test.line));
+  }
+  for (const test of enrichedRuntimeTests) {
+    if (test.hasBug) warnings.push(warning("BUG_TAG_PRESENT", "medium", `Teste marcado com @bug: ${test.title}`, test.file, test.caseLine ?? test.line));
   }
   if (!hasUnresolvedDynamicRules) {
     for (const rule of rulesMissing) warnings.push(warning("DECLARED_RULE_WITHOUT_TEST", "high", `Regra declarada sem teste vinculado: ${rule.id}`, contract.sourceFile, contract.line));
@@ -1225,7 +2112,7 @@ function buildCoverage({ contract, tests, catalog }) {
     if (weakCoverageReason(note)) {
       warnings.push(warning("WEAK_COVERAGE_REASON", note.status === "aplicavel" ? "high" : "medium", `Explique melhor a cobertura ${note.id}.`, contract.sourceFile, contract.line));
     }
-    const testCount = byTag[note.id] ?? 0;
+    const testCount = (byDirectTestTag[note.id] ?? 0) + (byLogicalCaseTag[note.id] ?? 0);
     if (note.status === "aplicavel" && testCount === 0) {
       warnings.push(warning("APPLICABLE_COVERAGE_WITHOUT_TEST", "high", `Cobertura aplicável ainda sem teste: ${note.id}.`, contract.sourceFile, contract.line));
     }
@@ -1257,12 +2144,13 @@ function buildCoverage({ contract, tests, catalog }) {
       path: endpoint.path,
       confidence,
       evidence: [...new Set(refs.map((ref) => ref.evidence))],
-      tests: endpointTests.map((test) => test.id),
+      tests: [...new Set(endpointTests.map((test) => test.id))],
       testRefs: endpointTests.map((test) => ({
         id: test.id,
+        ...(test.runtimeCaseId ? { logicalCaseId: test.runtimeCaseId } : {}),
         title: test.title,
         file: test.file,
-        line: test.line,
+        line: test.caseLine ?? test.line,
         references: test.endpointRefs
           .filter((reference) => reference.endpoint === endpoint.id)
           .map(({ confidence: referenceConfidence, evidence, ruleId }) => ({
@@ -1275,7 +2163,9 @@ function buildCoverage({ contract, tests, catalog }) {
       rulesMissing: endpointRules.filter((rule) => !coveredRuleIds.has(rule.id)),
       catalogTags: Object.keys(catalogTagCounts),
       catalogTagCounts,
-      coverageNotes: contract.coverageNotes.filter((note) => !(byTag[note.id] > 0)),
+      coverageNotes: contract.coverageNotes.filter(
+        (note) => !((byDirectTestTag[note.id] ?? 0) + (byLogicalCaseTag[note.id] ?? 0) > 0),
+      ),
     };
   });
   const endpointMatrix = coverageByEndpoint.map((item) => ({
@@ -1288,7 +2178,8 @@ function buildCoverage({ contract, tests, catalog }) {
   }));
   return {
     byTag,
-    byLogicalCaseTag: {},
+    byDirectTestTag,
+    byLogicalCaseTag,
     coverageByStatus,
     catalogAssessment,
     coverageByEndpoint,
@@ -1307,7 +2198,10 @@ function buildCoverage({ contract, tests, catalog }) {
     }),
     totals: {
       tests: enrichedTests.length,
+      testDeclarations: new Set(enrichedTests.map((test) => test.declarationId)).size,
+      runtimeTests: enrichedRuntimeTests.length,
       activeTests: activeTests.length,
+      activeRuntimeTests: activeRuntimeTests.length,
       skippedTests: enrichedTests.filter((test) => test.mode === "skip").length,
       focusedTests: enrichedTests.filter((test) => test.mode === "only").length,
       endpoints: endpoints.length,
@@ -1345,6 +2239,7 @@ export async function analyzeSuite({ projectRoot, sourceDir, catalogPath }) {
   const specs = sourceRecords.filter((file) => SPEC_FILE.test(file.file));
   const supportFiles = sourceRecords.filter((file) => API_SUPPORT_FILE.test(file.file));
   const tests = specs.flatMap((spec) => extractTests(spec.content, spec.file));
+  const runtimeTests = expandLogicalTests(tests);
   const contracts = extractContracts(specs);
   const violations = [];
   const secretFindings = sourceRecords.flatMap(findHardcodedSecrets);
@@ -1362,13 +2257,63 @@ export async function analyzeSuite({ projectRoot, sourceDir, catalogPath }) {
     );
   }
 
+  for (const test of tests.filter((item) => item.runtimeCaseStatus?.includes("unresolved"))) {
+    violations.push(
+      violation(
+        "DATA_DRIVEN_UNRESOLVED",
+        "Gerador data-driven fora da forma estática comprovável não tem cardinalidade ou rastreabilidade confiáveis; use casos explícitos ou um forEach direto e incondicional sobre array literal simples.",
+        test.file,
+        test.line,
+      ),
+    );
+    if (test.dynamicCatalog) {
+      violations.push(
+        violation(
+          "CATALOG_TAG_DYNAMIC",
+          "Tag de catálogo dinâmica não pode ser comprovada estaticamente; expanda casos literais ou declare CatalogoTags diretamente.",
+          test.file,
+          test.line,
+          { test: test.title },
+        ),
+      );
+    }
+    if (test.dynamicRule) {
+      violations.push(
+        violation(
+          "RULE_TAG_DYNAMIC",
+          "Vínculo @regra dinâmico não pode ser comprovado estaticamente; expanda casos literais ou use um ID literal.",
+          test.file,
+          test.line,
+          { test: test.title },
+        ),
+      );
+    }
+    if ((test.declaredRuleTagCount ?? test.ruleTags.length) > 1) {
+      violations.push(
+        violation("RULE_TAG_MULTIPLE", "Teste declara mais de um vínculo @regra.", test.file, test.line, { test: test.title }),
+      );
+    }
+  }
+
+  for (const test of tests.filter((item) => item.dynamicAuxiliaryTags)) {
+    violations.push(
+      violation(
+        "AUXILIARY_TAG_DYNAMIC",
+        "Expressão de tag auxiliar não pode ser comprovada estaticamente; declare a tag literalmente ou use um booleano literal por caso data-driven.",
+        test.file,
+        test.line,
+        { test: test.title },
+      ),
+    );
+  }
+
   if (specs.length === 0) {
     violations.push(violation("NO_SPECS", "Nenhum spec Cypress foi encontrado.", toPosix(path.relative(projectRoot, sourceDir)), 1));
   }
   if (specs.length > 0 && tests.length === 0) {
     violations.push(violation("NO_TESTS", "Nenhum teste it() foi encontrado nos specs.", specs[0].file, 1));
   }
-  if (tests.length > 0 && !tests.some((item) => item.mode === "active")) {
+  if (tests.length > 0 && !runtimeTests.some((item) => item.mode === "active")) {
     violations.push(
       violation(
         "NO_ACTIVE_TESTS",
@@ -1401,7 +2346,7 @@ export async function analyzeSuite({ projectRoot, sourceDir, catalogPath }) {
 
   const declaredRules = new Set();
   const coveredCatalogTags = new Set(
-    tests.filter((test) => test.mode === "active").flatMap((test) =>
+    runtimeTests.filter((test) => test.mode === "active").flatMap((test) =>
       test.catalogConstants
         .map((constant) => catalog.items.find((item) => item.constant === constant)?.tag)
         .filter(Boolean),
@@ -1573,7 +2518,7 @@ export async function analyzeSuite({ projectRoot, sourceDir, catalogPath }) {
   for (const file of supportFiles) violations.push(...apiSupportViolations(file));
   violations.push(...templatePlaceholderViolations(records));
 
-  for (const test of tests) {
+  for (const test of runtimeTests) {
     if (test.dynamicCatalog) {
       violations.push(
         violation(
@@ -1619,7 +2564,7 @@ export async function analyzeSuite({ projectRoot, sourceDir, catalogPath }) {
         );
       }
     }
-    if (test.ruleTags.length > 1) {
+    if ((test.declaredRuleTagCount ?? test.ruleTags.length) > 1 || test.ruleTags.length > 1) {
       violations.push(
         violation("RULE_TAG_MULTIPLE", "Teste declara mais de um vínculo @regra.", test.file, test.line, { test: test.title }),
       );
@@ -1657,7 +2602,7 @@ export async function analyzeSuite({ projectRoot, sourceDir, catalogPath }) {
   }
   const normalizedViolations = sortViolations(violations);
   const catalogCounts = Object.fromEntries([...catalog.constants].sort().map((constant) => [constant, 0]));
-  for (const test of tests.filter((item) => item.mode === "active")) {
+  for (const test of runtimeTests.filter((item) => item.mode === "active")) {
     for (const constant of test.catalogConstants) {
       if (Object.hasOwn(catalogCounts, constant)) catalogCounts[constant] += 1;
     }
@@ -1670,6 +2615,8 @@ export async function analyzeSuite({ projectRoot, sourceDir, catalogPath }) {
       files: records.length,
       specs: specs.length,
       tests: tests.length,
+      testDeclarations: new Set(tests.map((test) => test.declarationId)).size,
+      runtimeTests: runtimeTests.length,
       contracts: contracts.length,
       violations: normalizedViolations.length,
       warnings: coverage.warnings.length,

@@ -24,6 +24,17 @@ Leia esta referência ao criar, refatorar ou revisar a estrutura Cypress.
 - Escrever títulos que expressem condição, ação e resultado verificável.
 - Colocar tags no segundo argumento de `it`.
 
+## Escolher a divisão dos specs
+
+- Tratar a pasta como uma capacidade coesa do produto, não como um arquivo por endpoint.
+- Usar os specs dos assets como ponto de partida, não como quantidade ou nomes obrigatórios.
+- Manter operações no mesmo spec quando compartilham intenção, preparação, efeitos, cleanup e política de execução e o arquivo continua fácil de navegar.
+- Dividir por responsabilidade semântica quando comandos, consultas, transições de estado, segurança, preparação, cleanup ou serialização forem materialmente diferentes.
+- Considerar a duração observada e o equilíbrio entre specs quando o CI distribui arquivos; não dividir apenas por número de testes, linhas ou endpoints.
+- Escolher a menor divisão que isole diferenças materiais. Não criar um spec de um único cenário apenas para prometer paralelismo sem medição daquele grupo; depois da primeira divisão, medir cada spec e só então iterar.
+- Preservar um único `_support` compartilhado por capacidade e um único contrato canônico, sem duplicar infraestrutura ou JSDoc entre specs.
+- Registrar na matriz de implementação a estrutura escolhida, a evidência e o motivo de qualquer desvio dos assets.
+
 ## Comentários
 
 Comentar somente origem de regra, valor sentinela, decisão de cleanup/restauração, workaround, sequência cuja inversão muda o resultado ou efeito colateral não evidente. Não narrar linhas óbvias nem exigir comentários artificiais de preparação/ação/validação.

@@ -8,6 +8,7 @@ Leia esta referência para endpoints protegidos, mutações, dados sensíveis ou
 - Executar requests sensíveis com `log: false` e sanitizar objetos antes de logar ou persistir.
 - Não registrar URL concreta: query e segmentos de path podem conter tokens de reset/convite, e-mail ou identificadores pessoais. Preferir método e nome estático da operação.
 - Nunca incluir Authorization, cookie, senha, token ou cURL autenticado em report, fixture versionada ou chamado.
+- Para uma credencial deliberadamente inválida, usar o sentinela literal `__INVALID_TEST_TOKEN__` (por exemplo, `Bearer __INVALID_TEST_TOKEN__`) ou a convenção sintética equivalente já aprovada pelo projeto; nunca copiar ou adaptar uma credencial real.
 - Tratar HTML/JSON gerado como não confiável até confirmar sanitização.
 - Ao validar erros, inspecionar corpo e headers relevantes, mas passar apenas predicados booleanos e rótulos sanitizados ao mecanismo de assertion; não anexar resposta bruta ao diagnóstico.
 

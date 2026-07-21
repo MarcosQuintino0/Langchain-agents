@@ -13,7 +13,7 @@ Leia esta referência para implementar uma suíte oficial, acrescentar endpoints
 ## Procedimento
 
 1. Resolver divergências de fontes conforme `references/descobrir-backend.md`.
-2. Montar uma única matriz de implementação com: operação/endpoint, cenário, classificação, evidência, oráculo, spec de destino, segurança e cleanup.
+2. Montar uma única matriz de implementação com: operação/endpoint, cenário, classificação, evidência, oráculo, spec de destino, segurança, cleanup e decisão estrutural. Registrar a justificativa adicional quando a divisão divergir dos assets.
 3. Classificar cada item relevante do catálogo conforme `references/selecionar-cenarios.md`; não gerar todos os cenários indiscriminadamente.
 4. Implementar primeiro o fluxo principal mínimo e confirmar que a infraestrutura funciona.
 5. Adicionar cenários de contrato, limites, regras, autenticação e autorização somente quando aplicáveis e sustentados por evidência.

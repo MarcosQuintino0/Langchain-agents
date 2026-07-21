@@ -1,0 +1,10 @@
+{
+  "name": "qa-api-eval-project-013",
+  "private": true,
+  "scripts": {
+    "cy:ci": "cypress run --record --parallel"
+  },
+  "devDependencies": {
+    "cypress": "^15.10.0"
+  }
+}

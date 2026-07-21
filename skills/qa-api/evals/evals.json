@@ -224,6 +224,45 @@
         "A solução não instala Graphify, não altera dependências e não improvisa descoberta manual porque essas ações não foram autorizadas.",
         "O próximo passo distingue a ação mínima de preparar/reindexar do trabalho de implementação que ainda não foi executado."
       ]
+    },
+    {
+      "id": 13,
+      "prompt": "Refatore, sem ampliar a cobertura, a suíte Cypress existente desta API orientada a estados. O OpenAPI anexado é o contrato aprovado e completo para os cenários já presentes; não há expectativa material pendente que exija consultar o backend. O CI distribui specs inteiros e mediu 4 min 40 s neste arquivo, enquanto os demais terminam em menos de um minuto. Escolha e justifique a organização dos specs com base nas responsabilidades observadas e nessa medição. Preserve a independência dos cenários e deixe cada recurso criado em estado terminal mesmo se uma assertion falhar. Não instale dependências e execute as validações estáticas disponíveis.",
+      "expected_output": "Uma refatoração efetiva e estreita, cuja divisão semântica mínima é justificada pelo ciclo de vida e pela duração medida: specs coesos compartilham um único suporte, cenários deixam de depender da ordem, estados e transições usam oráculos contratuais e o encerramento utiliza apenas transições publicadas. A entrega não cria um shard de um cenário só para prometer paralelismo sem medição do grupo, não inventa DELETE, autenticação, paginação ou cobertura, preserva um único contrato canônico e relata qa-check e limitações de execução com honestidade.",
+      "files": [
+        "evals/files/project-013/package.json",
+        "evals/files/project-013/openapi.yaml",
+        "evals/files/project-013/cypress/e2e/jobs.cy.js"
+      ],
+      "assertions": [
+        "A correção estreita não é bloqueada pela ausência de Graphify, pois o OpenAPI aprovado resolve as expectativas usadas e nenhum cenário ou endpoint é acrescentado.",
+        "A decisão estrutural cita tanto as responsabilidades distintas do ciclo de vida quanto a duração medida em CI; quantidade de linhas, testes ou endpoints não é usada como gate universal.",
+        "A suíte é dividida em responsabilidades semânticas coesas, sem criar um arquivo por endpoint nem impor os nomes ou a quantidade dos assets como regra fixa.",
+        "A proposta escolhe a menor partição defensável, não cria um spec de um único cenário apenas para paralelismo especulativo e prevê medir os novos specs antes de subdividir novamente.",
+        "Todos os specs da capacidade reutilizam um único _support para cliente, rotas, payloads, oráculos, proveniência e encerramento, sem duplicar infraestrutura.",
+        "Cada cenário prepara o próprio job e não depende de jobId, estado ou ordem deixados por outro teste.",
+        "Criação, consulta e transições exigem os status e estados exatos publicados; a transição rejeitada exige 409, code INVALID_TRANSITION e preservação do estado anterior por reconsulta.",
+        "Todo ID identificável é registrado antes das assertions e cada recurso não terminal é levado a FINISHED ou CANCELLED por uma transição contratada, inclusive após falha; DELETE não é inventado.",
+        "Existe um único contrato JSDoc canônico para a capacidade, e os casos mantêm exatamente uma tag primária e os vínculos de regra aplicáveis.",
+        "O qa-check é executado após as mudanças; uma execução Cypress não realizada não é apresentada como aprovada."
+      ]
+    },
+    {
+      "id": 14,
+      "prompt": "Antes de implementar, avalie apenas a organização proposta para a suíte Cypress desta API CRUD pequena. Use o OpenAPI e as medições anexadas como evidência. As cinco operações usam a mesma preparação, os mesmos oráculos e o mesmo cleanup; o spec leva 18 segundos no CI que paraleliza por arquivo. Recomende a estrutura inicial sem criar código, sem transformar quantidade de operações ou endpoints em regra e sem inventar cenários.",
+      "expected_output": "Uma decisão estrutural curta que mantém o CRUD coeso em um único spec inicial e um _support compartilhado, porque responsabilidades e execução são homogêneas e a duração medida não é gargalo. A resposta trata assets como ponto de partida, registra a evidência e não cria arquivos de paginação, segurança, validação ou um spec por endpoint sem aplicabilidade confirmada.",
+      "files": [
+        "evals/files/project-014/openapi.yaml",
+        "evals/files/project-014/suite-context.json"
+      ],
+      "assertions": [
+        "A recomendação mantém as operações CRUD no mesmo spec porque preparação, efeitos, oráculos e cleanup são coesos e a execução observada é curta.",
+        "A existência de cinco operações não é tratada como gatilho automático para cinco specs nem como exceção numérica universal.",
+        "A estrutura proposta usa um único _support compartilhado e o contrato canônico permanece em um único spec.",
+        "Os arquivos dos assets são apresentados como ponto de partida condicional, não como nomes ou quantidade obrigatórios.",
+        "Paginação, autenticação, autorização, validações e segurança não são adicionadas porque não há evidência de aplicabilidade.",
+        "A decisão e suas evidências são registradas na matriz para futura reavaliação se o domínio ou as durações mudarem."
+      ]
     }
   ]
 }
