@@ -1,0 +1,278 @@
+# Catálogo de testes
+
+Aplicar este catálogo inteiro a cada endpoint inventariado. O catálogo define o que avaliar; [validar-respostas.md](validar-respostas.md) define a força mínima dos oráculos.
+
+## Sumário
+
+- Regras de aplicação
+- `CAT-01` — Fluxo principal e resposta
+- `CAT-02` — Ausência, nulidade e campos opcionais
+- `CAT-03` — Tipo, formato e valores permitidos
+- `CAT-04` — Limites
+- `CAT-05` — Entrada e transporte inválidos
+- `CAT-06` — Recurso ou relacionamento inexistente
+- `CAT-07` — Regras de negócio e transições
+- `CAT-08` — Autenticação, autorização e isolamento
+- `CAT-09` — Campos controlados pelo servidor
+- `CAT-10` — Listagem, filtros, ordenação e paginação
+- `CAT-11` — Repetição, idempotência e concorrência funcional
+- `CAT-12` — Upload e download
+
+## Regras de aplicação
+
+- Avaliar todas as categorias para cada endpoint; não escolher uma amostra subjetiva.
+- Usar os identificadores estáveis `CAT-01` a `CAT-12` na matriz de cobertura sem substituir o nome em português.
+- Decompor cada categoria em subcasos ou alvos verificáveis. A unidade de cobertura é endpoint × categoria × campo, partição, regra, estado, relacionamento, perfil, filtro ou capacidade aplicável.
+- Alterar um campo ou partição por vez quando a alteração puder mudar a causa da resposta.
+- Testar separadamente campos e partições com regras próprias. Só compartilhar cenário quando preparação, ação e oráculos realmente comprovarem todos eles.
+- Usar `não se aplica` somente quando a fonte ou o código provar que a capacidade não existe naquele endpoint.
+- Usar `bloqueada` quando a categoria se aplica, mas um impedimento objetivo impede analisar ou implementar o alvo. Se falta ambiente, credencial ou massa apenas para executar um teste já implementado, registrar o impedimento na execução, não na cobertura.
+- Manter `pendente` quando ainda faltar leitura, decisão ou implementação. Durante o planejamento, todo subcaso aplicável começa pendente.
+- Marcar `coberta` somente depois de existir teste ativo, não vazio e não ignorado, ligado ao subcaso exato e implementado para executar a ação correta, consumir a resposta real e aplicar oráculo suficiente. Reservar o alcance efetivo dessas etapas para a conclusão `exercitada`; referenciar arquivo e título do teste e registrar a execução separadamente.
+- Exigir mais do que status: validar resposta, valores funcionais e estado conforme o cenário.
+- Não inventar comportamento. Se a expectativa funcional não puder ser confirmada, não considerar a categoria coberta por uma verificação genérica.
+
+## 1. Fluxo principal e resposta (`CAT-01`)
+
+**Quando aplicar:** a todos os endpoints.
+
+**Cenários obrigatórios:**
+
+- executar o comportamento válido principal com massa controlada;
+- cobrir cada resultado de sucesso materialmente diferente;
+- para escrita, comprovar criação, alteração, transição ou exclusão;
+- para leitura, comprovar que o recurso, coleção ou cálculo retornado é o esperado.
+
+**Como comprovar:** status exato, headers relevantes, estrutura, tipos, valores e invariantes; correlacionar a resposta com a entrada e reconsultar o estado depois de mutações.
+
+**Quando não se aplica:** nunca para um endpoint confirmado. Se o impedimento inviabilizar análise
+ou implementação, classificar o alvo como `bloqueada`; se impedir apenas a execução de teste já
+implementado, manter a cobertura e registrar `impedida pelo ambiente` na execução.
+
+## 2. Ausência, nulidade e campos opcionais (`CAT-02`)
+
+**Quando aplicar:** quando a localização de entrada permite ausência ou nulidade como partição real, por exemplo body, formulário, arquivo, query ou header opcional.
+
+**Cenários obrigatórios:**
+
+- remover cada campo obrigatório individualmente;
+- enviar `null` separadamente quando o transporte e o parser representarem nulidade real;
+- omitir campo opcional e confirmar o default ou a ausência de efeito;
+- enviar `null` em campo opcional quando a nulidade for aceita ou rejeitada por regra própria.
+
+Ausência e `null` não são equivalentes. Não usar o teste de um campo para representar outro sem evidência de regra e implementação compartilhadas.
+
+**Como comprovar:** validar o resultado exato confirmado e, em escrita rejeitada, provar que o estado não mudou.
+
+Path ausente normalmente seleciona outra rota; path inválido pertence à categoria de entrada e transporte. A string `"null"` em query ou header só representa nulidade se o parser confirmar essa semântica.
+
+**Quando não se aplica:** ausência comprovada de qualquer entrada com partições de ausência, nulidade ou opcionalidade.
+
+## 3. Tipo, formato e valores permitidos (`CAT-03`)
+
+**Quando aplicar:** quando uma entrada possui tipo, formato, enum, padrão ou conjunto de valores definido.
+
+**Cenários obrigatórios:**
+
+- tipo incompatível por campo;
+- formato inválido, como UUID, data, e-mail ou código, quando confirmado;
+- valor fora de enum ou conjunto permitido;
+- estrutura incompatível em objetos e arrays;
+- representação que passa pelo parser de forma distinta, como string numérica, booleano textual ou espaço em branco, quando relevante.
+
+**Como comprovar:** validar erro funcional confirmado, localização do campo quando contratada, não vazamento e ausência de alteração indevida.
+
+**Quando não se aplica:** análise completa das entradas comprova que não há restrição de tipo, formato, enum, padrão ou conjunto de valores além do próprio transporte. Se isso não puder ser confirmado, manter pendente.
+
+## 4. Limites (`CAT-04`)
+
+**Quando aplicar:** quando houver mínimo, máximo, comprimento, quantidade, tamanho ou outra fronteira confirmada.
+
+**Cenários obrigatórios:**
+
+- valor na fronteira válida;
+- valor imediatamente abaixo ou acima que seja inválido;
+- limite inferior e superior separadamente quando ambos existirem;
+- quantidade vazia, unitária ou máxima quando produzirem comportamentos diferentes.
+
+Não inventar um tamanho “muito grande” quando nenhum limite estiver confirmado. Esse experimento pode ser complementar, mas não fecha a categoria.
+
+**Como comprovar:** validar o comportamento em cada lado da fronteira e o estado preservado para entradas rejeitadas.
+
+**Quando não se aplica:** análise completa das entradas comprova que nenhuma fronteira foi definida. Falta de confirmação mantém a categoria pendente.
+
+## 5. Entrada e transporte inválidos (`CAT-05`)
+
+**Quando aplicar:** quando o endpoint recebe body, query, path, formulário, arquivo ou depende de método e `Content-Type` específicos.
+
+**Cenários obrigatórios conforme a superfície:**
+
+- body ausente, `null`, escalar, vazio, malformado, array ou objeto incompatível, conforme as partições que o transporte consegue representar;
+- campo extra ou desconhecido quando o contrato é fechado;
+- `Content-Type` ausente ou incompatível;
+- query ou path que o parser não consegue interpretar;
+- método incorreto apenas quando a resposta dessa rota fizer parte do comportamento relevante.
+
+**Como comprovar:** resposta de erro confirmada, ausência de detalhe interno e ausência de persistência parcial.
+
+**Quando não se aplica:** análise completa comprova que o endpoint não possui entrada nem restrição de transporte relevante.
+
+## 6. Recurso ou relacionamento inexistente (`CAT-06`)
+
+**Quando aplicar:** quando a rota endereça um recurso ou a entrada referencia outra entidade.
+
+**Cenários obrigatórios:**
+
+- identificador seguramente ausente para o recurso alvo;
+- identificador estrangeiro seguramente ausente para cada relacionamento com comportamento próprio;
+- recurso existente mas invisível ao usuário, quando a política distingue ou deliberadamente oculta a existência.
+
+O ID da própria rota é recurso inexistente. Um ID exigido no payload ou associado ao alvo é relacionamento inexistente.
+
+**Como comprovar:** status e código confirmados, não vazamento e, em mutações, ausência de criação ou alteração parcial.
+
+**Quando não se aplica:** análise completa comprova que o endpoint não possui alvo identificável nem relacionamento de entrada.
+
+## 7. Regras de negócio e transições (`CAT-07`)
+
+**Quando aplicar:** quando o resultado depende de estado, unicidade, combinação de campos, cálculos, permissões funcionais ou tabela de decisão.
+
+**Cenários obrigatórios:**
+
+- cada transição permitida materialmente diferente;
+- cada transição proibida confirmada;
+- duplicidade e unicidade;
+- combinações de condições com resultados distintos;
+- preservação operacional de valores imutáveis, derivados e cálculos relevantes durante regras e transições; a tentativa do cliente de controlar esses campos pertence à `CAT-09`;
+- ordem de efeitos quando falha parcial puder corromper o estado.
+
+**Como comprovar:** validar resposta e estado anterior/posterior; confirmar transição, preservação, cálculo ou ausência de efeito conforme a regra.
+
+**Quando não se aplica:** análise completa do fluxo comprova que não há regra além da validação estrutural e do fluxo principal.
+
+## 8. Autenticação, autorização e isolamento (`CAT-08`)
+
+**Quando aplicar:** a toda rota pública ou protegida cuja política possa ser confirmada.
+
+**Cenários obrigatórios conforme a política:**
+
+- rota pública sem credencial;
+- rota protegida sem credencial;
+- credencial deliberadamente inválida;
+- credencial expirada, quando houver mecanismo seguro e determinístico;
+- usuário autenticado sem a permissão necessária;
+- titularidade, tenant ou autorização por propriedade com identidades e massas distintas;
+- cada perfil autorizado com comportamento materialmente diferente;
+- tentativa de ler recurso alheio, incluindo campos que devem ser ocultados;
+- tentativa de alterar recurso alheio e confirmação de que o estado foi preservado;
+- ausência de efeito depois de escrita não autorizada.
+
+Sem credencial, credencial inválida e perfil sem permissão são casos diferentes.
+
+Quando a fonte confirmar a permissão exata, usar no caso negativo uma identidade diferencial: válida e igual à autorizada no que for irrelevante, mas sem a permissão alvo. Um perfil sem permissão alguma não prova sozinho que a rota exige `read` em vez de `write`, por exemplo. A massa deve fazer o teste falhar se a permissão da rota for trocada por outra conhecida.
+
+Comprovar a validade desse perfil por um controle positivo independente, exercendo uma capacidade
+que ele deve conservar. Em escrita rejeitada, procurar o possível efeito com uma identidade e um
+escopo capazes de enxergar onde a gravação indevida ocorreria; consultar apenas outro proprietário
+não prova ausência.
+
+**Como comprovar:** usar perfis configurados, validar o resultado confirmado, impedir vazamento e reconsultar o estado com identidade autorizada depois de tentativa bloqueada.
+
+**Quando não se aplica:** `CAT-08` não é integralmente `não se aplica` para endpoint confirmado. Em rota pública, registrar o alvo de acesso sem credencial; marcar apenas perfis, titularidade ou isolamentos comprovadamente inexistentes como `não se aplica`. O mesmo teste pode comprovar `CAT-01` e esse alvo de `CAT-08` quando seus oráculos demonstrarem ambos.
+
+## 9. Campos controlados pelo servidor (`CAT-09`)
+
+**Quando aplicar:** quando o cliente consegue tentar enviar ID, status, papel, tenant, proprietário, auditoria, data/hora, total, cálculo ou outro campo que o servidor deve controlar.
+
+**Cenários obrigatórios:**
+
+- tentar sobrescrever cada campo sensível aceito pelo desserializador ou pelo objeto de entrada;
+- tentar elevar privilégio, trocar tenant ou titularidade;
+- tentar definir estado, identidade, auditoria ou valor calculado;
+
+**Como comprovar:** validar resposta e reconsultar o recurso para provar que o valor controlado não foi aceito nem persistido indevidamente.
+
+**Quando não se aplica:** análise completa comprova que a entrada é fechada e não contém nem aceita campos controlados pelo servidor.
+
+## 10. Listagem, filtros, ordenação e paginação (`CAT-10`)
+
+**Quando aplicar:** quando o endpoint retorna coleção ou oferece filtro, busca, ordenação, página, tamanho, cursor ou metadados.
+
+**Cenários obrigatórios conforme a capacidade:**
+
+- coleção vazia e não vazia quando ambas puderem ser preparadas;
+- forma dos itens, envelope e metadados;
+- valores padrão de página, tamanho e ordenação;
+- limites válidos e inválidos;
+- primeira página, última página e solicitação além da última página;
+- cursor válido, inválido e final, quando a paginação usar cursor;
+- consistência e ausência de duplicidade ou omissão entre páginas consecutivas com massa estável;
+- cada filtro com comportamento distinto, incluindo combinação quando houver interação confirmada;
+- ordenação ascendente e descendente com dados que diferenciem a sequência;
+- isolamento da coleção por usuário ou tenant.
+
+Não usar uma página arbitrariamente grande como prova de presença ou ausência. Preparar massa identificável e localizar pelos filtros ou chaves corretos.
+
+Preparar dados que diferenciem cada default, filtro e ordenação. Não afirmar que a ausência de filtro retorna todos os estados se a massa não contiver todos os estados aplicáveis, nem afirmar uma ordem quando os valores não distinguirem as sequências.
+
+Para ordenação, usar ao menos dois valores deliberadamente distintos. A massa deve fazer o teste
+falhar se `asc` e `desc` forem trocados; coleção unitária, timestamps empatados ou ordenar a própria
+resposta sem uma expectativa independente não fecham o alvo.
+
+**Como comprovar:** validar itens, total, página/cursor, ordem e correspondência real dos filtros; não validar somente que o array existe.
+
+**Quando não se aplica:** análise completa comprova que o endpoint não retorna coleção nem oferece essas capacidades.
+
+## 11. Repetição, idempotência e concorrência funcional (`CAT-11`)
+
+**Quando aplicar:** quando uma mutação repetida possui efeito observável, existe chave de idempotência, deduplicação ou contrato explícito de repetição ou concorrência. Não aplicar somente porque uma leitura pode ser chamada mais de uma vez.
+
+Não inferir que repetições criam registros ou IDs distintos apenas porque o router não contém
+deduplicação. Quando a decisão estiver em serviço, adapter ou persistência não fornecidos, manter o
+alvo bloqueado até obter a fonte.
+
+**Cenários obrigatórios conforme a capacidade:**
+
+- repetir sequencialmente a mesma operação;
+- repetir com a mesma chave de idempotência;
+- repetir com chave diferente quando o comportamento mudar;
+- confirmar que não surgiu efeito duplicado;
+- executar concorrência somente quando houver mecanismo seguro, determinístico e comportamento documentado.
+
+**Como comprovar:** comparar resposta e estado após cada tentativa, contar efeitos por chave determinística e validar a semântica confirmada.
+
+**Quando não se aplica:** análise completa comprova que não há regra de repetição, idempotência ou duplicidade aplicável. A falta de confirmação mantém a categoria pendente. Não inventar concorrência em regressão comum; quando a regra existir mas não houver mecanismo seguro, classificar o subcaso como bloqueado.
+
+## 12. Upload e download (`CAT-12`)
+
+**Quando aplicar:** quando o endpoint recebe ou devolve arquivo, stream ou conteúdo binário.
+
+**Cenários obrigatórios para upload conforme o contrato:**
+
+- arquivo sintético válido;
+- arquivo ausente;
+- arquivo vazio;
+- tipo inválido;
+- nome ou metadados inválidos, quando possuírem regra própria;
+- conteúdo inválido;
+- tamanho na fronteira e acima do limite, quando esse limite estiver confirmado;
+- estado incompatível e ausência de persistência parcial.
+
+**Cenários obrigatórios para download conforme o contrato:**
+
+- arquivo existente;
+- arquivo inexistente;
+- arquivo existente, mas não visível para a identidade usada;
+- `Content-Type`, `Content-Disposition`, nome, tamanho e conteúdo real;
+- isolamento entre recurso pai, usuário ou tenant.
+
+**Como comprovar:** no upload, validar resposta e metadata/arquivo persistidos; no download, validar bytes ou conteúdo, não apenas status e headers; nas rejeições, provar ausência de efeito.
+
+**Quando não se aplica:** análise completa comprova que o endpoint não possui transporte nem resposta de arquivo.
+
+## Evitar dupla contagem e omissões
+
+- **Tipo de campo × estrutura do body:** tipo cobre o valor de um campo; estrutura cobre objeto, array, parser e formato do corpo como um todo.
+- **Recurso inexistente × autorização:** inexistência usa um identificador seguramente ausente; autorização usa recurso existente pertencente a outra identidade. Se a política ocultar a existência com a mesma resposta, os cenários continuam distintos.
+- **Duplicidade × repetição:** unicidade de dados é regra de negócio; repetir a mesma operação ou chave e observar seus efeitos é idempotência. Cobrir ambos quando as duas regras existirem.
+- **Campo controlado × autorização por propriedade:** campo controlado verifica tentativa de injetar ou sobrescrever valor reservado; autorização verifica se uma identidade pode ler ou alterar propriedade de recurso existente.

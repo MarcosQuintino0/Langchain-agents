@@ -1,50 +1,36 @@
 # Problemas comuns
 
-## A skill pede Graphify antes de criar testes
+## A IA criou testes para poucos endpoints
 
-O fluxo oficial exige um mapa atual do backend. Execute `qa:reindex:check` e, quando autorizado,
-`qa:reindex`. Se não for possível, informe o bloqueio em vez de substituir o gate silenciosamente.
-Esse gate vale para criação, ampliação de cobertura e refatoração que dependa da implementação. Uma
-correção estreita, autorizada e integralmente resolvida por contrato local aprovado não vira criação
-apenas porque reorganiza ou fortalece testes existentes.
+Confirme que ela leu `descobrir-backend.md`, inventariou controllers e routers antes de codificar e revisitou os arquivos candidatos no final. Testes existentes não definem o universo da API.
 
-Veja os comandos e artefatos em [Graphify e reindexação](graphify.md).
+## Os testes validam somente status
 
-## O status real difere do OpenAPI
+Peça a revisão pelos oráculos fortes. Leituras devem validar conteúdo e regras; escritas devem reconsultar estado; rejeições devem comprovar ausência de efeito.
 
-Não altere o teste para acompanhar automaticamente a implementação. Preserve a fonte normativa,
-registre a divergência e confirme se o contrato está desatualizado ou se existe defeito do produto.
+## Não existe OpenAPI
 
-## `qa-check` reprova um teste com duas categorias
+Isso não impede o trabalho. A IA pode ler o backend local e usar Graphify como mapa. Quando o código for a única fonte, os testes caracterizam o comportamento implementado e deixam incertezas explícitas.
 
-Cada cenário lógico possui uma única categoria primária. Divida o teste quando ele comprovar oráculos
-independentes; use tags secundárias apenas para finalidade operacional.
+## O Graphify está ausente ou desatualizado
 
-## Cleanup remove dados de outra execução
+Continue pela leitura direta do código. Regenerar o mapa é opcional e depende de autorização e da versão travada da skill `graphify`.
 
-Não faça varredura por prefixo compartilhado. Use namespace por execução e IDs registrados. Recuperação
-de resíduos antigos deve ser uma operação separada e autorizada.
+## Não há credencial para um perfil
 
-## O report marca `@bug`
+Se a credencial impedir analisar ou implementar o cenário, marque-o `bloqueada` e identifique o
+perfil necessário. Se o teste já estiver implementado e faltar credencial apenas para executá-lo,
+mantenha o estado de cobertura e registre a execução como `impedida pelo ambiente`. Não invente
+token nem transforme falta de credencial em “não se aplica”.
 
-Confirme que houve execução real ou evidência documentada equivalente, que a expectation correta
-continua no teste e que a evidência está rastreável. `@bug` não é placeholder e não serve para tornar
-um comportamento incorreto estável.
+## O ambiente pode ser produção
 
-## Credenciais aparecem no Command Log
+Não execute. Confirme base URL, tenant e ambiente de teste antes de qualquer request, especialmente escrita.
 
-Interrompa o compartilhamento do artefato, revogue o segredo se necessário e corrija o cliente para usar
-`log: false` e sanitização antes de nova execução.
+## O produto parece estar errado
 
-## `qa-report` recusa gerar o HTML
+Mantenha a expectativa sustentada pela fonte aprovada, preserve o teste capaz de detectar o defeito e relate a divergência. Não enfraqueça a assertion para obter verde.
 
-Quando o destino está sob `.agents/state/qa-api/`, o script confirma que a pasta não está rastreada e
-está ignorada pelo Git. Adicione `.agents/state/qa-api/` ao `.gitignore`, remova qualquer estado que
-tenha sido incluído no índice e execute novamente. Não escolha uma pasta versionada só para contornar
-essa proteção.
+## A suíte depende da ordem
 
-## O template ainda contém `__CONFIRMAR_*__`
-
-O placeholder é um bloqueio intencional. Confirme o valor numa fonte aprovada, adapte o arquivo ou
-remova o cenário que não se aplica. Não substitua por um valor genérico e não aceite múltiplos statuses
-para evitar a decisão contratual.
+Refatore a preparação para que cada teste crie ou obtenha seu próprio estado. Use cleanup independente e não dependa de um teste anterior para fornecer IDs.

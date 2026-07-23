@@ -1,29 +1,63 @@
 # Descobrir o backend
 
-Leia esta referência antes de criar testes oficiais, ampliar cobertura, fazer refatoração estrutural que exija a implementação real ou quando uma análise/correção tiver expectativa material não resolvida localmente.
+Usar esta referência antes de criar ou ampliar testes e sempre que uma revisão precisar confirmar cobertura ou comportamento.
 
-## Validar o índice
+## Usar as fontes
 
-No projeto consumidor, verificar:
+- Tratar contrato aprovado, requisito formal e regra aprovada como expectativa normativa.
+- Tratar o backend como evidência da implementação. Quando ele for a única fonte disponível, caracterizar explicitamente o comportamento implementado.
+- Tratar testes existentes como pistas, nunca como inventário completo nem fonte suficiente de verdade.
+- Usar Graphify para localizar arquivos, símbolos, chamadas, DTOs, validators, guards, serviços e persistência. Confirmar método, rota, campos e regras no código-fonte.
+- Sinalizar divergência entre contrato e implementação como possível defeito; não rebaixar a expectativa para acompanhar o código.
 
-- `.agents/state/qa-api/graphify-out/graph.json`;
-- `.agents/state/qa-api/backend-graph.lock.json`;
-- opcionalmente `GRAPH_REPORT.md` como resumo humano.
+## Usar o Graphify sem criar dependência artificial
 
-Executar `npm run qa:reindex:check` quando existir. Se o índice estiver ausente ou desatualizado e a execução estiver autorizada, executar `npm run qa:reindex`. Consultar `node .agents/skills/qa-api/scripts/qa-reindex.mjs --help` para integração direta.
+1. Procurar o mapa e o resumo já disponíveis no projeto consumidor.
+2. Conferir se o mapa corresponde ao backend atual por commit, hash, data ou comparação dos arquivos relevantes, quando essas informações existirem.
+3. Consultar a skill irmã `graphify` e seu `manifest.json` antes de instalar, atualizar ou executar o CLI.
+4. Usar consultas e caminhos do grafo para reduzir a área de leitura, não para substituir a leitura do código.
+5. Se o mapa estiver ausente, incompleto ou desatualizado e não puder ser regenerado, continuar pela leitura direta do backend e registrar a limitação. Não bloquear todo o trabalho apenas por isso.
 
-Ler `backendRoot` relativo no lock e validar que o caminho ainda existe. Aceitar `backendRootAbsolute` somente para locks legados, sem perpetuá-lo ao regenerar. Obter pacote, comando e versão do Graphify no `manifest.json` da skill `graphify`; não duplicar versão em instruções.
+## Inventariar todos os endpoints
 
-Tratar `.agents/state/qa-api/` como estado local e mantê-lo ignorado pelo Git; locks, grafos e reports não devem publicar paths absolutos nem detalhes internos do backend.
+Antes de escrever testes:
 
-## Usar as fontes corretamente
+1. Localizar pontos de entrada HTTP, controllers, routers, decorators e registros de rota.
+2. Resolver prefixos globais, versões, routers montados e caminhos compostos para obter a rota completa.
+3. Enumerar cada combinação de método e rota separadamente.
+4. Registrar durante o trabalho:
 
-- Tratar OpenAPI aprovado, requisitos aprovados e regras formais como fontes normativas.
-- Tratar grafo como índice para localizar controllers, DTOs, validações, autenticação e persistência.
-- Tratar código e respostas observadas como evidência de implementação.
-- Quando fonte normativa e implementação divergirem, preservar a expectativa normativa e registrar possível defeito.
-- Tratar o código como contrato somente quando a organização declarar essa política e não existir fonte aprovada conflitante.
+| Informação | Conteúdo mínimo |
+| --- | --- |
+| Endpoint | método e rota completa |
+| Handler | função, método ou símbolo responsável |
+| Evidência | arquivo e linha aproximada |
+| Entrada | path, query, headers, body e arquivos |
+| Acesso | público, autenticado, permissões, ownership ou tenant |
+| Comportamento | validações, regras, estados, respostas e efeitos |
 
-## Bloqueios
+Não exigir um arquivo permanente de inventário. Manter a lista como controle de trabalho e apresentá-la sempre no fechamento, inclusive quando algum endpoint ou rota dinâmica não puder ser resolvido.
 
-Não iniciar criação, ampliação de cobertura ou refatoração estrutural dependente da implementação quando grafo/lock estiverem ausentes ou desatualizados e não puderem ser atualizados. Informar o comando tentado, o erro e a ação mínima necessária. Não substituir silenciosamente o gate por descoberta manual e não criar `mapeamento-api.md` ou `mapeamento-api.json`. Uma correção estreita de testes existentes pode prosseguir sem o índice somente quando estiver autorizada, não ampliar cobertura e tiver todas as expectativas resolvidas por contrato local aprovado.
+## Rastrear cada endpoint
+
+Para cada handler:
+
+- localizar validações de obrigatoriedade, nulidade, tipo, formato, enum e limites;
+- localizar body parsers, upload, serialização e tratamento de erro;
+- seguir chamadas até regras de negócio, transições de estado e persistência;
+- localizar autenticação, autorização, permissões, ownership e isolamento por tenant;
+- identificar campos preenchidos ou sobrescritos pelo servidor;
+- identificar efeitos persistidos, eventos, integrações e cleanup possível;
+- identificar status, headers e estrutura de resposta realmente sustentados pelas fontes.
+
+Não parar no controller quando a regra estiver em serviço, domínio, validator, middleware ou repositório.
+
+## Conferir completude
+
+Antes de implementar:
+
+- revisitar todos os arquivos candidatos a rotas;
+- conferir routers e controllers importados ou montados indiretamente;
+- conferir que nenhum endpoint do inventário ficou sem análise;
+- registrar como pendência qualquer rota dinâmica ou comportamento que não pôde ser resolvido;
+- não declarar descoberta completa com base apenas nos endpoints já testados.

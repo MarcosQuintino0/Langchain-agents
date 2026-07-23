@@ -63,8 +63,9 @@ que não esteja no lock não é apagada.
 ### Cópia temporária
 
 Os arquivos distribuíveis são copiados primeiro para `.skills-sync-tmp-*`. Isso evita iniciar a
-atualização da pasta definitiva antes que todas as skills estejam disponíveis. Arquivos declarados
-em `distribution.exclude`, como `qa-api/evals/**`, permanecem na fonte e não entram no temporário.
+atualização da pasta definitiva antes que todas as skills estejam disponíveis. Quando uma skill
+declara caminhos em `distribution.exclude`, esses materiais permanecem na fonte e não entram no
+temporário. A `qa-api` atual não possui exclusões de distribuição.
 
 ### Projeção de distribuição
 

@@ -8,10 +8,7 @@
     },
     "qa-api": {
       "path": "skills/qa-api",
-      "dependencies": ["graphify"],
-      "distribution": {
-        "exclude": ["evals/**"]
-      }
+      "dependencies": ["graphify"]
     },
     "qa-api-fuzz": {
       "path": "skills/qa-api-fuzz",

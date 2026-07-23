@@ -6,7 +6,7 @@ o MR**.
 !!! warning "Nome no plural"
     O sincronizador lê `consumers.json`. Um arquivo chamado `consumer.json` não é usado.
 
-## Cadastro atual do CRM
+## Cadastro atual
 
 ```json
 {
@@ -16,10 +16,18 @@ o MR**.
       "projectPath": "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
       "defaultBranch": "develop",
       "skills": ["qa-api", "qa-api-fuzz"]
+    },
+    {
+      "projectPath": "qualidade/automacao-cypress-crm-backend",
+      "defaultBranch": "master",
+      "skills": ["qa-api"]
     }
   ]
 }
 ```
+
+O primeiro consumidor recebe também fuzzing. O segundo declara somente `qa-api`; a dependência
+`graphify` é resolvida automaticamente e `qa-api-fuzz` não é instalada.
 
 | Campo | Significado |
 | --- | --- |

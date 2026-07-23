@@ -16,6 +16,7 @@ import {
   calcularConsumidoresAlterados,
   calcularImpactoDosCaminhos,
   carregarCatalogo,
+  carregarConsumidores,
   caminhoExcluidoDaDistribuicao,
   obterExclusoesDistribuicao,
   raizRepositorio,
@@ -34,8 +35,18 @@ async function criarRepositorioTemporario() {
 
 teste("valida o catálogo e as skills reais", async () => {
   const resultado = await validarRepositorio();
+  const cadastroConsumidores = await carregarConsumidores();
   verificar.deepEqual(resultado.skills, ["graphify", "qa-api", "qa-api-fuzz"]);
-  verificar.equal(resultado.consumidores, 1);
+  verificar.equal(resultado.consumidores, cadastroConsumidores.consumers.length);
+  verificar.ok(
+    cadastroConsumidores.consumers.some(
+      (consumidor) =>
+        consumidor.projectPath === projetoConsumidorCRM &&
+        consumidor.defaultBranch === "develop" &&
+        consumidor.skills.join(",") === "qa-api,qa-api-fuzz",
+    ),
+    "o consumidor CRM deve permanecer cadastrado para sincronização local",
+  );
 });
 
 teste("resolve dependências em ordem estável", async () => {
@@ -139,18 +150,17 @@ teste("sincroniza as skills do consumidor e preserva skill não gerenciada", asy
     );
     await sistemaArquivos.access(caminho.join(qaApiInstalada, "SKILL.md"));
     await sistemaArquivos.access(caminho.join(qaApiInstalada, "agents", "openai.yaml"));
-    await sistemaArquivos.access(caminho.join(qaApiInstalada, "assets", "catalogo-testes.json"));
+    await sistemaArquivos.access(
+      caminho.join(qaApiInstalada, "references", "catalogo-de-testes.md"),
+    );
     await sistemaArquivos.access(caminho.join(qaApiInstalada, "references", "criar-testes.md"));
-    await sistemaArquivos.access(caminho.join(qaApiInstalada, "scripts", "qa-check.mjs"));
-    await sistemaArquivos.access(caminho.join(raizRepositorio, "skills", "qa-api", "evals", "evals.json"));
+    await sistemaArquivos.access(caminho.join(qaApiInstalada, "scripts", "qa-reindex.mjs"));
 
     const qaApiNoLock = primeiraSincronizacao.installed.find((item) => item.name === "qa-api");
-    verificar.deepEqual(qaApiNoLock.excluded, ["evals/**"]);
+    verificar.deepEqual(qaApiNoLock.excluded, []);
     verificar.deepEqual(
       await calcularHashDiretorio(qaApiInstalada),
-      await calcularHashDiretorio(caminho.join(raizRepositorio, "skills", "qa-api"), {
-        exclusoes: ["evals/**"],
-      }),
+      await calcularHashDiretorio(caminho.join(raizRepositorio, "skills", "qa-api")),
     );
 
     const caminhoLock = caminho.join(raizProjeto, ".agents", "skills.lock.json");
@@ -306,15 +316,7 @@ teste("propaga impacto pelas dependências e ignora documentação", async () =>
     skillsImpactadas: [],
   });
   verificar.deepEqual(
-    calcularImpactoDosCaminhos(catalogo, ["skills/qa-api/evals/files/project-001/package.json"]),
-    {
-      afetaTodas: false,
-      skillsAlteradas: [],
-      skillsImpactadas: [],
-    },
-  );
-  verificar.deepEqual(
-    calcularImpactoDosCaminhos(catalogo, ["skills/qa-api/assets/catalogo-testes.json"]),
+    calcularImpactoDosCaminhos(catalogo, ["skills/qa-api/references/catalogo-de-testes.md"]),
     {
       afetaTodas: false,
       skillsAlteradas: ["qa-api"],

@@ -51,9 +51,10 @@ Depois aplica regras:
 5. arquivo coberto por `distribution.exclude` executa a CI central, mas não marca consumidores;
 6. alteração em consumidor seleciona somente os cadastros modificados.
 
-Exemplo: modificar `skills/qa-api/evals/evals.json` roda validações e testes, porém não publica uma
-nova cópia nos consumidores. Modificar `skills/qa-api/assets/catalogo-testes.json` impacta `qa-api`
-e `qa-api-fuzz`, pois o asset faz parte da distribuição.
+Exemplo: modificar `skills/qa-api/references/catalogo-de-testes.md` impacta `qa-api` e
+`qa-api-fuzz`, pois a referência faz parte da distribuição e `qa-api-fuzz` depende de `qa-api`.
+Arquivos cobertos por `distribution.exclude` continuam disponíveis para outras skills que adotem
+essa configuração, embora a `qa-api` atual não possua evals internos excluídos.
 
 ## Impacto de consumidor
 

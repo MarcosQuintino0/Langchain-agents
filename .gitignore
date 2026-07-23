@@ -4,3 +4,7 @@ coverage/
 plano-impacto.json
 resultado-publicacao.json
 site/
+
+# Ambiente local / sessões de agente — não enviar ao gitlab
+.vscode/
+.claude/

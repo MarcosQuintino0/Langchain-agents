@@ -1,54 +1,38 @@
 # Graphify e reindexação
 
-Graphify é o mapa estrutural usado para localizar controllers, DTOs, validações, autenticação e
-persistência. Ele aponta onde investigar; não transforma sozinho código ou grafo em contrato
-normativo.
+Graphify é um mapa estrutural do backend. Ele ajuda a localizar controllers, funções, DTOs, validators, guards, serviços e relações de chamada.
 
-## Artefatos esperados
+## Papel na QA API
 
-```text
-.agents/state/qa-api/
-├── graphify-out/graph.json
-└── backend-graph.lock.json
-```
+- acelerar a navegação pelo backend;
+- encontrar arquivos relacionados ao handler;
+- seguir chamadas até regra e persistência;
+- fornecer evidência de símbolo, arquivo e linha.
 
-`GRAPH_REPORT.md` é um resumo opcional. O HTML é apenas visual.
+Graphify não é contrato final. Método, rota, prefixos, campos e regras precisam ser confirmados no código ou em fonte aprovada.
 
-Esses artefatos são estado local: mantenha `.agents/state/qa-api/` no `.gitignore`. O lock novo usa
-caminho relativo; paths absolutos de locks legados devem ser migrados, não publicados.
+## Ausência ou desatualização
 
-## Comandos
+A ausência do mapa não bloqueia a criação dos testes. A IA deve ler diretamente o backend e registrar a limitação. Se houver permissão para atualizar, use a versão travada na skill irmã `graphify`.
 
-Com aliases já integrados pelo projeto consumidor:
+## Reindexação opcional
 
-```bash
-npm run qa:reindex:check
-npm run qa:reindex
-```
+Consulte a ajuda antes de executar:
 
-Comandos diretos:
-
-```bash
-node .agents/skills/qa-api/scripts/qa-reindex.mjs --check
-node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend ../backend
-```
-
-Consulte todas as opções:
-
-```bash
+```powershell
 node .agents/skills/qa-api/scripts/qa-reindex.mjs --help
 ```
 
-O comando de reindexação exige um repositório Git de backend limpo e registra o caminho relativo, o
-commit, a versão do Graphify e os hashes do índice. Ele não instala dependências automaticamente.
+Validar o estado existente:
 
-Obtenha pacote, versão, requisito de Python e comandos de instalação no `manifest.json` da skill
-`graphify`. O manifesto é a fonte única desses valores.
+```powershell
+node .agents/skills/qa-api/scripts/qa-reindex.mjs --check
+```
 
-## Diagnóstico
+Regenerar somente quando autorizado e com o backend correto:
 
-- Grafo ausente: executar reindexação se houver autorização.
-- Lock desatualizado: conferir o backend root e regenerar.
-- Backend não encontrado: corrigir a configuração; não apontar para outro backend por aproximação.
-- Backend com alterações locais: preservar o trabalho e confirmar qual commit deve ser indexado.
-- Falha externa de instalação: registrar comando/erro e pedir a ação mínima necessária.
+```powershell
+node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend ../backend
+```
+
+Mantenha `.agents/state/qa-api/` ignorado pelo Git. Não publique caminhos absolutos nem detalhes internos do backend.

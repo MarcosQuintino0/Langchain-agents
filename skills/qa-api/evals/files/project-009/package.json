@@ -1,8 +1,0 @@
-{
-  "name": "profile-api-e2e",
-  "private": true,
-  "type": "module",
-  "devDependencies": {
-    "cypress": "^14.0.0"
-  }
-}

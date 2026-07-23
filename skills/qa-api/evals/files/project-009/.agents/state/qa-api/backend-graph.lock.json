@@ -1,8 +1,0 @@
-{
-  "schemaVersion": 0,
-  "fixtureStatus": "stale",
-  "reason": "Snapshot anterior ao schema de lock atual; requer qa-reindex.",
-  "backendRoot": "src",
-  "graphJson": ".agents/state/qa-api/graphify-out/graph.json",
-  "generatedAt": "2026-07-20T12:00:00.000Z"
-}

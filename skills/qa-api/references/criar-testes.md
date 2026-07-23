@@ -1,37 +1,125 @@
-# Criar, ampliar ou refatorar com descoberta
+# Criar testes
 
-Leia esta referência para implementar uma suíte oficial, acrescentar endpoints/cenários/cobertura ou fazer uma refatoração estrutural que exija descobrir a implementação. Para uma correção estreita e explicitamente autorizada em testes existentes, sem ampliar cobertura e com todas as expectativas resolvidas por contrato local aprovado, use `references/revisar-testes.md`.
+Usar esta referência depois de concluir o inventário do backend e aplicar o catálogo. Antes de implementar, ler também [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md).
 
-## Entradas necessárias
+## Sumário
 
-- Escopo pedido pelo usuário.
-- Contrato normativo disponível.
-- Grafo e lock válidos para localizar a implementação.
-- Convenções e infraestrutura Cypress do projeto.
-- Ambiente e autorização compatíveis com as mutações previstas.
+- Planejar antes de codificar
+- Montar a matriz compacta
+- Liberar cada cenário
+- Implementar
+- Comprovar o comportamento
+- Executar
 
-## Procedimento
+## Planejar antes de codificar
 
-1. Resolver divergências de fontes conforme `references/descobrir-backend.md`.
-2. Montar uma única matriz de implementação com: operação/endpoint, cenário, classificação, evidência, oráculo, spec de destino, segurança, cleanup e decisão estrutural. Registrar a justificativa adicional quando a divisão divergir dos assets.
-3. Classificar cada item relevante do catálogo conforme `references/selecionar-cenarios.md`; não gerar todos os cenários indiscriminadamente.
-4. Implementar primeiro o fluxo principal mínimo e confirmar que a infraestrutura funciona.
-5. Adicionar cenários de contrato, limites, regras, autenticação e autorização somente quando aplicáveis e sustentados por evidência.
-6. Organizar os arquivos conforme `references/organizar-codigo.md`; no manifesto, combinar `preparationFiles`, `resourceCreationFiles` e apenas os cenários condicionais aplicáveis.
-7. Aplicar as camadas de oráculo de `references/validar-respostas.md`.
-8. Aplicar isolamento, segurança, registro imediato e cleanup conforme `references/seguranca-e-dados.md`.
-9. Documentar endpoints, regras e lacunas conforme `references/documentar-contrato.md`.
-10. Executar testes, `qa-check` e o relatório estático. Corrigir falhas do teste; manter vermelho o teste que comprova defeito confirmado.
+1. Listar todos os endpoints do escopo.
+2. Para cada endpoint, decompor as categorias em subcasos ou alvos verificáveis e registrar campo, partição, regra, estado, relacionamento, perfil, filtro ou capacidade, além da fonte e do oráculo necessário.
+3. Preparar dados, identidades, estados e cleanup antes da primeira mutação.
+4. Resolver dependências entre operações sem criar dependência entre testes.
+5. Separar expectativa confirmada de hipótese ou comportamento apenas observado.
 
-## Regras de implementação
+## Montar a matriz compacta
 
-- Usar status exato quando confirmado. Não transformar `[200, 201]` ou `[401, 403]` em contrato permanente.
-- Validar persistência após criação ou atualização quando a API permitir reconsulta confiável.
-- Validar ausência ou preservação após exclusão ou escrita rejeitada.
-- Não afirmar mensagem exata sem fonte contratual.
-- Não usar um comportamento observado isoladamente como regra normativa.
-- Não alterar dependências ou infraestrutura compartilhada fora do preparo sem autorização.
+Criar um bloco por endpoint. Registrar uma vez no cabeçalho os dados comuns e, abaixo, listar as
+categorias e expandir somente os campos, partições, regras, estados, perfis, filtros ou capacidades
+aplicáveis.
 
-## Saída
+```markdown
+### `<MÉTODO> <rota>`
 
-Entregar os testes, a matriz resumida, os comandos executados e uma lista explícita de itens `nao-confirmado`, bloqueios e defeitos observados.
+- Handler e fonte: `<símbolo>` — `<arquivo:linha>`
+- Camada-alvo: `API integrada`
+- Camada exercitada e limites: `<resultado comum ou —>`
+- Execução: `<resultado comum>`
+
+- `CAT-01 — Fluxo principal e resposta`
+  - `[coberta] <alvo>` — esperado: `<resultado>`; oráculo: `<resposta + estado>`;
+    teste: `<spec > título exato e resolvido do `it`>`
+- `CAT-02 — Ausência, nulidade e campos opcionais`
+  - `[bloqueada] <alvo>` — `<impedimento e fonte necessária>`
+- `CAT-12 — Upload e download`
+  - `[não se aplica]` — `<evidência concreta>`
+```
+
+Não repetir endpoint, handler, camada ou execução em cada subcaso quando forem comuns ao bloco.
+Compactar significa herdar esses dados do cabeçalho, nunca esconder subcasos aplicáveis. Registrar
+uma única justificativa por categoria integralmente não aplicável.
+
+A matriz é Markdown para leitura humana. Não criar script gerador, JSON intermediário nem código que
+classifique testes pelos títulos. Um validador pode inspecionar a suíte ou a rastreabilidade, mas
+não deve produzir nem reescrever a matriz.
+
+Estados de cobertura permitidos: `pendente`, `coberta`, `bloqueada` e `não se aplica`. Não combinar
+estados. Para esta skill, a camada-alvo é a API integrada por HTTP. `API integrada` significa que o Cypress envia HTTP à aplicação
+configurada e percorre roteamento, middlewares, validação, serviços e persistência reais disponíveis.
+
+- Todo alvo aplicável começa `pendente`.
+- Marcar `coberta` somente quando existir teste ativo que execute a ação correta, consuma a resposta
+  real e possua oráculo suficiente para aquele alvo.
+- Referenciar o título final do runner. Em data-driven, registrar cada título resolvido.
+- Não inferir cobertura por palavra no agrupamento ou título.
+- Um teste só pode fechar vários alvos quando uma prova distinta e identificável sustentar cada
+  vínculo. Não repetir a mesma referência apenas para aumentar a contagem.
+- Registrar cobertura e execução separadamente. Teste escrito mas não executado não foi exercitado.
+- Reservar `bloqueada` para fonte ou dependência objetivamente indisponível que impede definir ou
+  implementar o alvo. Impedimento somente de execução pertence à execução.
+- Usar `aprovado` somente a partir da execução real da versão atual. `falhou por produto` preserva a
+  expectativa; `falhou por teste`, `inconclusiva`, `não executado` e `impedida pelo ambiente` não
+  permitem declarar o alvo exercitado.
+- `falhou por produto` significa que ação e oráculo daquela linha foram alcançados e que o resultado
+  real divergiu da expectativa sustentada pela fonte. Marcar cenários dependentes posteriores como
+  `inconclusiva`, sem atribuir a eles o mesmo defeito automaticamente.
+- Se a aplicação não puder ser iniciada, não criar uma API falsa. Manter a execução como `não executado`
+  ou `impedida pelo ambiente` e registrar os limites.
+- Justificar `não se aplica` pela fonte e `bloqueada` pelo impedimento concreto.
+
+## Liberar cada cenário
+
+Antes de criar o `it`, preencher o gate semântico de
+[validar-respostas.md](validar-respostas.md). Somente implementar expectativas sustentadas pelas
+fontes. Ação, resposta, estado e identidades necessárias precisam estar definidos; desconhecimento
+não pode ser convertido em assertion.
+
+## Implementar
+
+- Definir a estrutura com [organizar-codigo.md](organizar-codigo.md) antes de criar muitos specs e seguir as invariantes de [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md).
+- Sem padrão coerente do consumidor, criar uma única vez os specs-base aplicáveis. Exigir
+  `crud.cy.js`, `validacoes.cy.js` e `seguranca.cy.js` em recurso CRUD protegido; documentar toda
+  omissão e ajustar `--specs-base` no gate. Não criar specs por operação como `criacao.cy.js`,
+  `listagem.cy.js`, `consultas.cy.js`, `atualizacao.cy.js`, `atribuicao.cy.js`,
+  `respostas.cy.js` ou `cancelamento.cy.js`.
+- Manter validações negativas e segurança de endpoints de capacidade nos specs-base; deixar no
+  arquivo de capacidade o fluxo positivo e suas invariantes próprias.
+- Usar `failOnStatusCode: false` somente quando o teste validar explicitamente o resultado.
+- Quando o projeto não possuir padrão equivalente, adaptar somente os módulos aplicáveis de `assets/cypress-api-base/`. Não copiar a árvore inteira por obrigação.
+- Criar `_support/api.js` sempre que a arquitetura-base for usada.
+- Criar `helpers.js` quando houver massa, identidade específica, setup, cleanup, restauração ou preparação repetida. Não esconder a ação principal nem o oráculo funcional.
+- Criar `factories.js` quando houver corpos de requisição, partições, limites ou dados únicos. Ele representa somente entradas enviadas pelo cliente; nunca fabricar entidades já persistidas.
+- Criar `asserts.js` somente para invariantes ou blocos de validação repetidos. Manter no spec a assertion específica de um único cenário.
+- Manter constantes contratuais privadas em `asserts.js` quando sustentarem seus oráculos; não criar `contrato.js` como depósito genérico.
+- Preparar estado chamando a própria API. Não usar factories para simular persistência e não criar `perfis.js`, `router-harness.js`, `services.js`, pasta `doubles/` ou equivalentes.
+- Não copiar a árvore inteira nem manter rota, campo, status, mensagem, perfil ou transporte ilustrativo que a API não possui.
+
+## Comprovar o comportamento
+
+- Aplicar [validar-respostas.md](validar-respostas.md) a todos os cenários.
+- Reconsultar estado depois de escrita quando houver leitura segura.
+- Reconsultar estado depois de tentativa rejeitada quando ela puder produzir efeito.
+- Validar conteúdo funcional de listas, filtros, arquivos e transições, não apenas forma ou status.
+- Manter o teste vermelho quando ele revelar um defeito confirmado; relatar o defeito sem enfraquecer a expectativa.
+
+## Executar
+
+1. Quando a arquitetura-base for usada, executar
+   `node <skill>/scripts/validar-suite-gerada.mjs <diretorio-do-recurso>` e corrigir todos os erros.
+2. Confirmar novamente o ambiente antes de requests mutáveis.
+3. Executar primeiro o menor comando que cobre os arquivos alterados.
+4. Corrigir falha de código do teste, massa ou configuração quando houver evidência.
+5. Não adaptar a expectativa ao comportamento incorreto apenas para obter verde.
+6. Executar a suíte mais ampla quando for segura e proporcional ao escopo.
+7. Informar exatamente o que não pôde ser executado e por quê.
+8. Atualizar a coluna de execução sem transformar falha, impedimento ou teste não executado em execução aprovada.
+9. Não criar gerador de matriz. Usar scripts somente para validar estrutura e rastreabilidade, sem
+   produzir ou reescrever os alvos.
+10. Em escopo pequeno, apresentar inventário e matriz detalhada no fechamento. Em escopo grande e com escrita autorizada, persistir a matriz em Markdown no projeto consumidor e apresentar no fechamento o resumo, o caminho do arquivo e todos os bloqueios ou pendências. Em revisão somente leitura, não criar arquivo: fornecer o detalhamento na resposta ou no formato solicitado.

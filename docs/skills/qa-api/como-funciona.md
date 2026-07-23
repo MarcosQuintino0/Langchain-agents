@@ -1,161 +1,89 @@
 # Como funciona
 
-A `qa-api` usa **divulgação progressiva**: a IA começa por um arquivo pequeno, escolhe o fluxo e só
-carrega as regras e recursos necessários para aquela tarefa.
-
-É por isso que a versão nova pode ter menos palavras que a antiga sem perder a padronização. Regras
-duplicadas foram consolidadas; regras especializadas continuam em referências, catálogos, assets e
-scripts verificáveis.
-
-## O caminho de uma tarefa
+## Fluxo
 
 ```mermaid
-sequenceDiagram
-    actor U as Pessoa
-    participant AI as IA
-    participant S as SKILL.md
-    participant R as references
-    participant A as assets
-    participant D as scripts
-    participant P as Projeto
-
-    U->>AI: Use $qa-api para criar/revisar/analisar
-    AI->>S: lê o roteador e as invariantes
-    S-->>AI: indica somente as referências do fluxo
-    AI->>R: lê procedimentos aplicáveis
-    AI->>P: confirma contrato, código e ambiente
-    AI->>A: usa templates/catálogos necessários
-    AI->>D: executa gates determinísticos
-    AI-->>U: entrega resultado, evidências e lacunas
+flowchart LR
+    B[Backend local] --> I[Inventário de endpoints]
+    G[Graphify] --> I
+    I --> C[Catálogo por endpoint]
+    C --> O[Oráculos]
+    O --> P[Padrões Cypress]
+    P --> T[Testes Cypress]
+    T --> V[Gate estrutural]
+    V --> E[Execução]
+    E --> R[Revisão final]
 ```
 
-## O papel de cada pasta
+### 1. Descoberta
 
-### `SKILL.md`: o roteador
+A IA localiza controllers, routers e registros HTTP, resolve prefixos e monta uma lista de método, rota, handler e arquivo/linha. Depois segue cada handler até validators, guards, serviços e persistência.
 
-É o primeiro arquivo operacional. Ele:
+Graphify reduz a área de leitura, mas não substitui o código. Se o mapa estiver indisponível, a IA continua pela leitura direta do backend.
 
-- descreve quando a skill deve ou não ser acionada;
-- escolhe entre preparo, criação, revisão, análise, cobertura e reindexação;
-- preserva regras que valem para todos os fluxos;
-- aponta diretamente para cada referência possível;
-- define os gates de conclusão.
+### 2. Catálogo
 
-Ele não precisa repetir todas as regras de Cypress e de contrato.
+O catálogo possui 12 áreas:
 
-### `references/`: procedimentos sob demanda
+1. fluxo principal e resposta;
+2. ausência, nulidade e campos opcionais;
+3. tipos, formatos e valores permitidos;
+4. limites;
+5. entrada e transporte inválidos;
+6. recurso ou relacionamento inexistente;
+7. regras de negócio e transições;
+8. autenticação, autorização e isolamento;
+9. campos controlados pelo servidor;
+10. listagem, filtros, ordenação e paginação;
+11. repetição, idempotência e concorrência funcional;
+12. upload e download.
 
-Cada arquivo responde a uma tarefa:
+Cada área é avaliada para cada endpoint. Uma categoria só recebe “não se aplica” quando as fontes provam a ausência da capacidade.
 
-| Referência | Quando entra |
-| --- | --- |
-| `preparar-projeto.md` | infraestrutura antes das suítes |
-| `descobrir-backend.md` | Graphify, fontes e gate do backend |
-| `criar-testes.md` | criação, ampliação e refatoração com descoberta |
-| `selecionar-cenarios.md` | seleção por risco e aplicabilidade |
-| `validar-respostas.md` | oráculos de transporte, schema, negócio, estado e segurança |
-| `seguranca-e-dados.md` | secrets, autorização, isolamento e cleanup |
-| `organizar-codigo.md` | responsabilidades dos arquivos Cypress |
-| `documentar-contrato.md` | JSDoc, tags e rastreabilidade |
-| `revisar-testes.md` | revisão somente leitura e correções autorizadas |
-| `analisar-execucao.md` | classificação de falhas e confiança |
+### 3. Oráculos
 
-Uma análise de report não precisa carregar o procedimento completo de criação. Essa economia de
-contexto reduz contradições e deixa mais espaço para o código real do projeto.
+A skill usa quatro formas de comprovação:
 
-### `assets/`: material reutilizável
+- resultado confirmado: status, headers, estrutura, tipos e valores;
+- estado determinístico: reconsulta para provar criação, alteração, preservação ou ausência;
+- segurança configurada: identidade, permissão, ownership e tenant;
+- robustez segura: ausência de 5xx, vazamento e corrupção.
 
-Os assets não são uma segunda documentação. Eles são dados e arquivos que a IA pode usar no
-resultado:
+Robustez segura é complementar e não encerra uma expectativa funcional desconhecida.
 
-- `catalogo-testes.json`: categorias, prioridades, tipos de oráculo, fronteiras e topologias;
-- `catalogo-testes.schema.json`: valida o catálogo;
-- `cypress-base/`: base real de código Cypress com pontos de adaptação explícitos;
-- `template-manifest.json`: diz o que copiar no preparo, na criação e somente sob condição.
+Para respostas JSON com contrato confirmado, AJV ou o validador equivalente já adotado valida
+estrutura, tipos, campos e formatos. Depois, assertions específicas comprovam valores, regras de
+negócio e persistência.
 
-O código de `cypress-base` é executável e testado, mas **não é pronto para copiar sem adaptação**.
-Placeholders como `__CONFIRMAR_*__` existem para impedir contrato inventado.
+Antes de implementar cada cenário, a IA registra fonte, defeito detectável, prova da resposta,
+prova do estado e identidades da ação e da verificação. Comportamento de serviço sem fonte fica
+`pendente` enquanto houver investigação segura e `bloqueada` quando a fonte necessária estiver
+objetivamente indisponível; nunca é inferido pela ausência de regra no router.
 
-### `scripts/`: verificações determinísticas
+### 4. Padrões de código
 
-| Script | Função real |
-| --- | --- |
-| `qa-check.mjs` | gate estático; retorna erro quando encontra violações |
-| `qa-report.mjs` | gera `coverage.json` e `coverage.html`; não edita specs |
-| `qa-reindex.mjs` | valida ou gera o índice Graphify e seu lock |
-| `qa-core.mjs` | motor compartilhado de análise usado pelos scripts |
+Os testes usam títulos que descrevem comportamento, condição e resultado, deixam preparação, ação e validação identificáveis e mantêm rastreabilidade entre matriz, spec e título exato do `it`. Cada spec possui um cabeçalho curto, todo `expect` tem mensagem diagnóstica e comentários AAA são usados em fluxos complexos, não como ruído em testes curtos.
 
-Os shims em `tools/qa-report.mjs` e `tools/qa-reindex.mjs` existem apenas para compatibilidade de
-consumidores antigos. Integrações novas devem apontar para `scripts/`.
+Quando o projeto não possui padrão equivalente, `assets/cypress-api-base/` oferece um mini-projeto
+executável com Cypress, ESLint, Prettier, client HTTP, rotas, factories, helpers, assertions, AJV e
+os specs-base aplicáveis. Recurso CRUD protegido exige `crud.cy.js`, `validacoes.cy.js` e
+`seguranca.cy.js`; a IA não cria specs separados por operação. Depois da formatação e do lint, o
+script `scripts/validar-suite-gerada.mjs` verifica layout, imports, responsabilidades, antipadrões e
+código sem consumidor dentro da subárvore do recurso.
 
-### `evals/`: avaliação da skill
+### 5. Implementação e revisão
 
-`evals/` contém prompts, resultados esperados e pequenos projetos `project-001`, `project-002` etc.
-Esses projetos são fixtures neutras: simulam situações como índice obsoleto, contrato incompleto,
-revisão autorizada e pedido que não deve ativar a skill.
+Os testes seguem as convenções do consumidor, usam massa isolada, não dependem de ordem e limpam somente dados próprios. Estado é preparado pela própria API; a skill não gera router harness, serviços em memória ou outro backend falso. Ao final, a IA revisa novamente endpoint por endpoint e categoria por categoria.
 
-No estado atual:
+## Componentes da skill
 
-- os testes da CI validam schema, IDs, paths, sintaxe e consistência das fixtures;
-- os arquivos descrevem o contrato de avaliações funcionais e de acionamento;
-- a suíte Node não executa um modelo de IA e não mede automaticamente a qualidade das respostas;
-- `catalog.json` exclui `evals/**` do pacote enviado aos consumidores.
-
-Portanto, `evals/` é laboratório central, não ferramenta necessária para criar testes no produto.
-
-### `agents/openai.yaml`: apresentação
-
-Esse arquivo possui:
-
-- `display_name`: nome mostrado pela interface;
-- `short_description`: resumo curto;
-- `default_prompt`: sugestão inicial com `$qa-api`.
-
-Ele não contém o fluxo, não substitui o frontmatter e não muda sozinho as regras da skill.
-
-## O que é distribuído
-
-```text
-skills/qa-api/ no catálogo                  .agents/skills/qa-api/ no consumidor
-├── SKILL.md                         ─────▶ ├── SKILL.md
-├── agents/openai.yaml               ─────▶ ├── agents/openai.yaml
-├── references/                      ─────▶ ├── references/
-├── assets/                          ─────▶ ├── assets/
-├── scripts/                         ─────▶ ├── scripts/
-├── tools/                           ─────▶ ├── tools/
-└── evals/                           ──X──▶ └── não é criado
-```
-
-Essa garantia não depende de uma frase no manual. Ela está implementada em três lugares:
-
-1. `catalog.json` declara `distribution.exclude: ["evals/**"]`;
-2. o sincronizador usa essa projeção na cópia, no hash e na verificação;
-3. os testes confirmam que `evals/` não chega ao consumidor e que os recursos de runtime chegam.
-
-O lock registra também `excluded`, permitindo verificar qual regra de empacotamento foi usada.
-
-## Como a padronização foi preservada
-
-| Regra | Onde vive agora |
-| --- | --- |
-| Tipos de testes e tags | `assets/catalogo-testes.json` |
-| Tipos de oráculo e suas limitações | catálogo + `references/validar-respostas.md` |
-| Seleção de cenários | `references/selecionar-cenarios.md` |
-| Estrutura do código Cypress | `references/organizar-codigo.md` + `assets/cypress-base/` |
-| Segurança, massa e cleanup | `references/seguranca-e-dados.md` + helpers testados |
-| Rastreabilidade e JSDoc | `references/documentar-contrato.md` + `qa-check` |
-| Gates Graphify | `references/descobrir-backend.md` + `qa-reindex.mjs` |
-| Qualidade estática | `qa-check.mjs` e `qa-report.mjs` |
-
-Texto repetido foi reduzido; comportamento verificável foi movido para dados, código e testes. A
-skill não depende de a IA lembrar vinte mil palavras carregadas ao mesmo tempo.
-
-## Gates que impedem um resultado enganoso
-
-- criação/ampliação dependente da implementação para se o índice estiver inválido;
-- status, mensagem e regra desconhecidos ficam `nao-confirmado`;
-- revisão não autoriza edição;
-- `qa-check` com violação `error` impede declarar conformidade;
-- report com achado `high` impede declarar o artefato consumível;
-- mutações exigem registro, isolamento e cleanup;
-- secrets não podem aparecer no repositório ou nos logs.
+- `SKILL.md`: fluxo e invariantes.
+- `references/catalogo-de-testes.md`: cenários obrigatórios.
+- `references/validar-respostas.md`: oráculos.
+- `references/descobrir-backend.md`: inventário e leitura do código.
+- `references/padroes-de-codigo-cypress.md`: títulos, AAA, helpers e rastreabilidade.
+- `references/organizar-codigo.md`: arquitetura padrão e responsabilidade de cada módulo.
+- `assets/cypress-api-base/`: scaffold opcional, coerente e adaptável para projetos sem padrão equivalente.
+- `scripts/validar-suite-gerada.mjs`: gate estrutural para suítes baseadas no scaffold.
+- demais referências: preparo, implementação, organização, segurança, revisão e análise de execução.
+- `scripts/qa-reindex.mjs`: integração opcional com o estado Graphify.

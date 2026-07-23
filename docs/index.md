@@ -69,7 +69,7 @@ configurada no GitLab.
 | --- | --- | --- |
 | `skills/qa-api/SKILL.md` | Como a IA deve executar essa capacidade? | Rotear criação, revisão ou análise. |
 | `catalog.json` | Quais skills existem e de quais dependem? | `qa-api` depende de `graphify`. |
-| `consumers.json` | Qual projeto recebe qual skill e em qual branch? | CRM recebe `qa-api` e `qa-api-fuzz` em `develop`. |
+| `consumers.json` | Qual projeto recebe qual skill e em qual branch? | Cada automação declara suas skills diretas e a branch real. |
 
 !!! warning "É `consumers.json`, no plural"
     O projeto não lê `consumer.json`. Usar o nome singular cria um arquivo ignorado pelos scripts.

@@ -1,7 +1,7 @@
 # Contexto local dos produtos
 
-As skills deste catálogo são genéricas: `qa-api` deve funcionar no CRM, no Ressus e em qualquer
-outro produto. Mesmo assim, cada consumidor pode ter backends, autenticação, comandos, massas e
+As skills deste catálogo são genéricas: `qa-api` deve funcionar em qualquer produto sem carregar
+nomes, rotas ou fluxos de um consumidor específico. Mesmo assim, cada consumidor pode ter backends, autenticação, comandos, massas e
 regras de negócio próprias.
 
 A solução é manter **uma skill corporativa** e **um contexto local no consumidor**. Não crie uma
@@ -159,7 +159,7 @@ consumidor para passar por revisão normal de Merge Request.
 
 ## Quando criar outra skill
 
-Não crie `qa-api-crm` ou `qa-api-ressus` somente por causa de rotas, headers ou regras diferentes.
+Não crie uma variante de `qa-api` com o nome do produto somente por causa de rotas, headers ou regras diferentes.
 
 Crie outra skill apenas quando existir uma metodologia distinta e reutilizável por mais de um
 projeto. A nova skill deve conter somente o complemento e depender da capacidade genérica quando

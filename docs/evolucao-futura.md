@@ -1,85 +1,49 @@
 # Roadmap: evolução futura
 
-!!! warning "Não implementado"
-    Esta página descreve ideias e critérios, não funcionalidades disponíveis hoje.
+!!! warning "Automação de cobertura reservada para a fase 2.2"
+    A fase 2.1 da `qa-api` fortalece a matriz e recupera padrões de código sem reconstruir o motor antigo. Esta página descreve automações que só devem voltar depois de validadas em APIs reais.
 
-A distribuição central está pronta. Um próximo objetivo mencionado pelo time é identificar APIs sem
-testes e ajudar a gerar cobertura. Isso exige guardrails adicionais; não deve ser apenas “deixar a
-IA escrever qualquer teste na pipeline”.
+## Estado atual
 
-## Visão da próxima fase
+A IA lê o backend local, usa Graphify como mapa, inventaria endpoints, aplica o catálogo e cria testes com oráculos fortes e padrões Cypress rastreáveis. A verificação final usa endpoint, categoria e subcaso, separando camada-alvo de camada exercitada, doubles e limites. Quando o consumidor não possui padrão coerente, um scaffold modular fornece client, rotas, payloads, helpers, assertions e specs com imports resolvidos.
+
+## Próximas validações
+
+1. Repetir testes cegos da fase 2.1 em workspaces limpos e sem fornecer diagnósticos anteriores.
+2. Medir recall de endpoints, cobertura do catálogo e força dos oráculos.
+3. Registrar erros recorrentes observados, sem antecipar mecanismos.
+4. Na fase 2.2, adicionar somente guardas que resolvam falhas reproduzidas.
+
+## Fase 2.2: automação futura possível
 
 ```mermaid
 flowchart LR
-    B[Backend] --> DISC[Descoberta de APIs]
-    A[Automação existente] --> COV[Inventário de cobertura]
-    DISC --> GAP[Comparar API x testes]
-    COV --> GAP
-    GAP --> PLAN[Plano de cenários faltantes]
-    PLAN --> GEN[Geração assistida]
-    GEN --> CHECK[Lint, testes, contrato e revisão]
-    CHECK --> MR[Merge Request, nunca merge automático]
+    B[Backend] --> A[Agente com qa-api]
+    G[Graphify] --> A
+    A --> T[Testes gerados]
+    T --> C[Comparação com gabarito externo]
+    C --> M[Mutantes conhecidos]
+    M --> R[Relatório de qualidade]
 ```
 
-## Etapas recomendadas
+Um eval de agente deve executar uma IA em workspace limpo, sem receber o gabarito. A avaliação externa deve conferir:
 
-### 1. Inventário confiável
+- todos os métodos e rotas esperados;
+- nenhuma rota inventada;
+- categorias obrigatórias;
+- oráculos que detectam comportamento errado;
+- Cypress compilando e executando;
+- backend e dados protegidos.
 
-Mapear endpoints do backend com Graphify/OpenAPI e mapear testes existentes sem executar escrita no
-produto.
+O eval deve incluir mutantes, como aceitar campo obrigatório ausente, remover autorização, persistir escrita rejeitada ou retornar payload incorreto. Uma suíte só demonstra qualidade quando falha diante desses defeitos.
 
-### 2. Critério de ausência
+## Guardrails
 
-“Arquivo não encontrado” não significa necessariamente “API sem teste”. É preciso relacionar
-método, rota, cenário, contrato e evidência.
+- nunca executar em produção;
+- não fornecer gabarito ou diagnóstico ao agente avaliado;
+- usar branch ou workspace isolado;
+- não fazer merge automático;
+- preservar secrets e dados;
+- comparar múltiplas execuções antes de automatizar gates rígidos.
 
-### 3. Priorização
-
-Ordenar lacunas por risco:
-
-- autenticação e autorização;
-- operações destrutivas;
-- dados sensíveis;
-- regras financeiras ou críticas;
-- maior uso ou histórico de defeitos.
-
-### 4. Geração em branch isolada
-
-A IA cria código em branch própria. Nenhuma pipeline deve executar testes mutáveis em produção ou
-mesclar automaticamente.
-
-### 5. Validação humana
-
-QA revisa contrato, massa, cleanup, ambiente e valor do cenário. O backend continua como fonte de
-evidência, não como autorização para inventar comportamento.
-
-## O que já pode ser reutilizado
-
-- service account e modelo de MR;
-- tags protegidas e segredos do projeto central;
-- seleção por consumidor;
-- skills `qa-api`, `qa-api-fuzz` e Graphify;
-- profiles locais;
-- lock e rastreabilidade de versão.
-
-## Guardrails obrigatórios
-
-- ambiente permitido explicitamente;
-- nenhum segredo em prompt ou artifact;
-- modo read-only como padrão de descoberta;
-- confirmação antes de testes que escrevem;
-- cleanup verificável;
-- limite de escopo por API;
-- MR com evidências e sem auto-merge;
-- auditoria do modelo, skill e commit usados.
-
-## Critério de pronto da fase futura
-
-Uma primeira versão só deveria ser considerada pronta quando conseguir:
-
-1. detectar uma lacuna conhecida numa fixture;
-2. não classificar teste existente como ausente;
-3. gerar mudança somente no consumidor correto;
-4. passar validações locais sem chamar ambiente real;
-5. abrir MR revisável;
-6. produzir relatório claro de decisões e limitações.
+Não reconstruir uma matriz ou motor de regras apenas por precaução. Primeiro observar uma falha real; depois escolher a menor automação capaz de evitá-la.

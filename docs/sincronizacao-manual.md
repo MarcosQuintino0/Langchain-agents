@@ -37,8 +37,9 @@ flowchart TD
 ```
 
 O uso da pasta temporária evita deixar uma instalação pela metade quando uma cópia falha.
-Materiais de desenvolvimento declarados no catálogo, como `qa-api/evals/**`, permanecem no
-repositório central e não são criados em `.agents/skills`.
+Quando uma skill declara materiais de desenvolvimento em `distribution.exclude`, eles permanecem
+no repositório central e não são criados em `.agents/skills`. A `qa-api` atual não possui essa
+exclusão.
 
 A troca das skills definitivas ocorre uma a uma e não possui rollback transacional. Se o processo
 for interrompido durante essa fase, execute `sincronizar` novamente e depois rode `verificar`.

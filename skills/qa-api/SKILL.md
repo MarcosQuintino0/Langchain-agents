@@ -1,57 +1,66 @@
 ---
 name: qa-api
-description: Preparar projetos, criar ou ampliar suítes, corrigir ou refatorar testes existentes, revisar testes e analisar execuções de APIs com Cypress segundo o padrão corporativo de QA. Usar para testes funcionais e de segurança baseados em contrato confirmado; usar Graphify quando criação, ampliação ou investigação depender da implementação real. Inclui reindexação e cobertura estática. Não usar para fuzzing ou property-based testing (usar qa-api-fuzz), testes de carga/performance, testes de UI ou automação não baseada em Cypress.
+description: Criar, ampliar, corrigir e revisar suítes Cypress de regressão integrada para APIs HTTP. Usar quando for necessário ler um backend local, usar o mapa do Graphify, inventariar todos os endpoints do escopo, aplicar um catálogo de testes funcionais e de segurança e implementar testes rastreáveis com oráculos fortes, padrões de código, isolamento de dados e cleanup seguro. Não usar para testes isolados de handler com doubles, fuzzing ou property-based testing (usar qa-api-fuzz), carga, performance, UI ou automação sem Cypress.
 ---
 
 # QA API
 
-Executar somente o fluxo pedido e carregar apenas as referências indicadas para ele.
+Entregar cobertura verificável de todos os endpoints do escopo. Usar o catálogo para decidir **o que testar**, os oráculos para decidir **como comprovar** e os padrões Cypress para decidir **como expressar** o teste com clareza e rastreabilidade.
 
-## Carregar o contexto do consumidor
+## Carregar o contexto
 
-- Determinar a raiz do projeto consumidor antes de rotear a tarefa. Não confundir a raiz do projeto com a raiz desta skill.
-- Verificar se existe `.agents/context/qa-api.md` na raiz do consumidor. Se existir, ler o arquivo integralmente antes de planejar, analisar ou editar; se não existir, continuar normalmente com as regras genéricas.
-- Usar o contexto local para especializar alvos, comandos, autenticação, organização, fontes aprovadas e regras confirmadas do produto sem copiar essas peculiaridades para a skill genérica.
-- Não tratar uma afirmação local sem fonte como contrato confirmado. Manter a lacuna explícita até existir evidência aprovada.
-- Não permitir que o contexto local enfraqueça as invariantes desta skill. Se houver conflito entre contexto local, contrato aprovado e regra corporativa, não escolher silenciosamente: registrar o conflito e pedir decisão quando ele bloquear o trabalho.
+1. Determinar a raiz do projeto consumidor. Não confundir essa raiz com a raiz da skill.
+2. Ler integralmente `.agents/context/qa-api.md` quando existir. Se não existir, continuar com as regras genéricas.
+3. Preservar comandos, organização, autenticação e convenções já adotados pelo projeto.
+4. Não permitir que contexto local, teste existente ou resposta observada enfraqueça uma regra confirmada.
 
 ## Rotear a tarefa
 
-- **Preparar um projeto**: ler `references/preparar-projeto.md` e `references/descobrir-backend.md`.
-- **Criar testes, ampliar cobertura ou fazer refatoração que exija descobrir a implementação**: ler `references/criar-testes.md`, `references/descobrir-backend.md` e `references/selecionar-cenarios.md`. Ler as referências condicionais abaixo somente quando se aplicarem.
-- **Revisar ou corrigir testes existentes**: ler `references/revisar-testes.md`, `references/validar-respostas.md` e `references/organizar-codigo.md`. Correções estreitas, explicitamente autorizadas, podem usar um contrato local aprovado e completo sem Graphify; ler `references/descobrir-backend.md` se uma expectativa material continuar não resolvida. Se a mudança acrescentar endpoint, cenário ou cobertura, ou exigir descoberta da implementação, migrar para o fluxo de criação.
-- **Analisar execução ou report**: ler `references/analisar-execucao.md`. Ler `references/descobrir-backend.md` somente quando a classificação depender da implementação.
-- **Validar cobertura estática**: executar `node <skill-root>/scripts/qa-check.mjs`; gerar a matriz e o relatório com `node <skill-root>/scripts/qa-report.mjs` quando pedidos. Usar aliases do projeto somente após confirmar que apontam para esses scripts.
-- **Validar o índice do backend**: executar `node <skill-root>/scripts/qa-reindex.mjs --check`. Regenerar o índice sem `--check` somente em preparo/criação e quando a alteração estiver autorizada; usar alias do projeto apenas se estiver comprovado.
+- **Criar ou ampliar testes**: ler, nesta ordem, [descobrir-backend.md](references/descobrir-backend.md), [catalogo-de-testes.md](references/catalogo-de-testes.md), [validar-respostas.md](references/validar-respostas.md), [criar-testes.md](references/criar-testes.md), [organizar-codigo.md](references/organizar-codigo.md) e [padroes-de-codigo-cypress.md](references/padroes-de-codigo-cypress.md). Ler também [seguranca-e-dados.md](references/seguranca-e-dados.md) para autenticação, escrita ou dados sensíveis.
+- **Preparar um projeto**: ler [preparar-projeto.md](references/preparar-projeto.md). Se o preparo incluir testes, seguir também o fluxo de criação e usar os assets somente quando o projeto não possuir padrão equivalente.
+- **Revisar cobertura ou corrigir testes**: ler, nesta ordem, [descobrir-backend.md](references/descobrir-backend.md), [catalogo-de-testes.md](references/catalogo-de-testes.md), [validar-respostas.md](references/validar-respostas.md), [criar-testes.md](references/criar-testes.md), [revisar-testes.md](references/revisar-testes.md), [padroes-de-codigo-cypress.md](references/padroes-de-codigo-cypress.md) e [organizar-codigo.md](references/organizar-codigo.md). Em revisão explicitamente restrita a estilo ou a uma execução, não emitir parecer de cobertura nem declaração de completude sem carregar o fluxo integral.
+- **Analisar uma execução**: ler [analisar-execucao.md](references/analisar-execucao.md). Não editar arquivos sem pedido de correção.
 
-Referências condicionais:
+## Fluxo obrigatório para criar testes
 
-- Ler `references/validar-respostas.md` ao implementar ou avaliar assertions.
-- Ler `references/seguranca-e-dados.md` para endpoints protegidos, mutações, dados sensíveis ou estado compartilhado.
-- Ler `references/organizar-codigo.md` ao criar ou alterar a estrutura Cypress.
-- Ler `references/documentar-contrato.md` ao criar ou revisar JSDoc, tags ou rastreabilidade.
+1. Examinar o backend local e o mapa do Graphify, quando disponível.
+2. Inventariar todos os endpoints do escopo antes de escrever testes. Registrar durante o trabalho método, rota completa, handler e evidência de arquivo/linha.
+3. Para cada endpoint, rastrear entradas, validações, autenticação, autorização, regras de negócio, estado, persistência, resposta e efeitos colaterais.
+4. Aplicar todas as categorias de `catalogo-de-testes.md` a cada endpoint e decompor cada uma em subcasos ou alvos verificáveis: campo, partição, regra, estado, relacionamento, perfil, filtro ou capacidade. Não selecionar somente os casos mais fáceis ou representativos.
+5. Controlar cada combinação endpoint × categoria × subcaso/alvo como `coberta`, `não se aplica`, `bloqueada` ou `pendente`. Agrupar o checklist por endpoint e categoria, expandindo somente os alvos aplicáveis; registrar uma única justificativa verificável para a categoria não aplicável. Usar `API integrada` como camada-alvo e registrar separadamente a camada realmente exercitada, as dependências reais alcançadas e os limites da prova. Usar um único estado por alvo e registrar a execução à parte.
+6. Definir o oráculo antes de implementar o cenário. Para cada alvo aplicável, registrar comportamento esperado, fonte, defeito detectável, prova da resposta, prova do estado, identidade executora e identidade observadora. Se a fonte ainda puder ser localizada, manter `pendente`; usar `bloqueada` somente quando a fonte ou dependência necessária estiver objetivamente indisponível. Nunca concluir a semântica pela ausência de uma regra. Não considerar uma categoria coberta quando houver apenas status flexível, mera existência do corpo ou ausência de erro `5xx`. Marcar `coberta` somente depois de existir teste ativo com ação e oráculos suficientes.
+7. Definir a arquitetura antes de escrever specs. Preservar um padrão coerente do consumidor; se ele não existir, adaptar a arquitetura-base executável de `assets/cypress-api-base/`, incluindo `package.json`, Cypress, ESLint e Prettier quando a preparação estiver no escopo. Em recurso CRUD protegido, criar `crud.cy.js`, `validacoes.cy.js` e `seguranca.cy.js`; nos demais recursos, criar somente os specs-base aplicáveis e registrar as omissões. Adicionar apenas arquivos de capacidades reais, como `workflow.cy.js` e `anexos.cy.js`. Em recurso grande e composto — sub-recursos aninhados ou ciclo de vida —, escalar para subpastas por sub-domínio com um `_support/` único na raiz do recurso e um `transversais.cy.js` para invariantes idênticas a todos os endpoints, conforme `organizar-codigo.md`. Não dividir por operação em `criacao.cy.js`, `listagem.cy.js` ou equivalentes. Centralizar `cy.request` no client compartilhado, caminhos em `support/api/rotas.js` e operações do recurso em `_support/api.js`. Criar `factories.js` para partições de entrada, `helpers.js` para setup/cleanup e `asserts.js` para oráculos repetidos; não criar `contrato.js` como depósito genérico.
+8. Implementar testes independentes e determinísticos seguindo `padroes-de-codigo-cypress.md`. Manter ação principal, resposta e releitura visíveis no spec, com encadeamento plano: preparar massa por helper de setup que já registra o cleanup e abrir `.then` apenas para ler um valor resolvido, sem pirâmide de callbacks. Escrever no topo de cada `*.cy.js` uma descrição curta do recurso, da capacidade e do objetivo. Em fluxo com preparação de estado ou identidade, múltiplas chamadas, releitura ou encadeamento não óbvio, escrever comentários intencionais `// Arrange:`, `// Act:` e `// Assert:`. Não copiar o contrato ilustrativo do asset.
+9. Quando usar a arquitetura-base, executar Prettier, ESLint e `scripts/validar-suite-gerada.mjs` antes dos testes. Corrigir toda violação estrutural; não tratar ferramentas estáticas como prova de cobertura ou de força semântica.
+10. Executar os testes seguros no ambiente autorizado e revisar novamente o inventário, o catálogo e os oráculos.
 
 ## Preservar as invariantes
 
-- Não inventar rota, payload, campo, regra, status, mensagem, autenticação, permissão, massa ou cleanup.
-- Separar expectativa normativa de evidência da implementação. Tratar OpenAPI aprovado e regras aprovadas como contrato; usar backend e respostas observadas para explicar a implementação. Sinalizar conflitos sem redefinir a expectativa para acompanhar um defeito.
-- Usar Graphify como mapa estrutural, nunca como contrato final.
-- Manter o teste afirmando o comportamento correto quando houver defeito. Adicionar `@bug` somente após execução real ou evidência documentada; não enfraquecer a assertion para obter verde.
-- Não registrar nem expor token, cookie, senha, header de autorização ou outro segredo.
-- Registrar, antes das assertions, todo recurso identificável após uma tentativa de criação, inclusive comportamento inesperado, e restaurar estado global alterado.
-- Não interpretar um pedido de revisão ou análise como autorização para editar arquivos.
-
-## Usar os recursos reutilizáveis
-
-- Ler `assets/cypress-base/template-manifest.json`: no preparo usar somente `preparationFiles`; na criação combinar `resourceCreationFiles` e cenários aplicáveis. Respeitar dependências condicionais e não deixar placeholders sem resolver.
-- Tratar `assets/catalogo-testes.json` como fonte canônica de categorias, prioridades, oráculos, fronteiras, topologias e `CatalogoTags`; respeitar seu schema local.
-- Resolver os caminhos a partir da raiz desta skill e consultar `node <skill-root>/scripts/qa-check.mjs --help`, `node <skill-root>/scripts/qa-report.mjs --help` ou `node <skill-root>/scripts/qa-reindex.mjs --help` antes de improvisar comandos complexos.
-- Preferir scripts determinísticos às inspeções manuais que eles já cobrem.
+- Não inventar rota, payload, campo, regra, status, mensagem, credencial, permissão, massa ou cleanup.
+- Tratar contrato aprovado como expectativa normativa. Quando só houver código, caracterizar o comportamento implementado e sinalizar qualquer incerteza relevante.
+- Usar Graphify como mapa estrutural para localizar código; confirmar os detalhes no backend. A ausência do Graphify não impede a leitura direta do código.
+- Não inferir o universo da API apenas pelos testes existentes.
+- Não usar equivalência informal para deixar de testar campos, partições ou endpoints distintos.
+- Não transformar informação desconhecida em `não se aplica`. Manter `pendente` ou `bloqueada` até obter evidência.
+- Não inferir deduplicação, idempotência, geração de identificador ou qualquer outro comportamento de serviço somente porque o router não contém uma regra contrária.
+- Em autorização diferencial, comprovar que a identidade negativa é válida em um controle positivo e difere na permissão-alvo. Em escrita rejeitada, observar o possível efeito na identidade ou no escopo em que ele poderia ter ocorrido.
+- Em ordenação, preparar pelo menos dois valores distintos que invertam a sequência entre ascendente e descendente; coleção unitária ou valores empatados não comprovam ordem.
+- Não considerar robustez genérica como prova do comportamento funcional esperado.
+- Exercitar a API por HTTP contra a aplicação configurada. Não gerar router harness, serviço em memória, repositório falso, pasta `doubles/` nem outra reconstrução do backend.
+- Se a aplicação não puder ser iniciada ou alcançada, ainda implementar testes sustentados pelo código quando possível, registrar `não executado` ou `impedida pelo ambiente` e explicar o bloqueio. Não substituir a API indisponível por uma API falsa.
+- Não acessar produção, não expor segredos e não alterar dados que o teste não criou ou não possa restaurar com segurança.
+- Manter a expectativa correta quando o produto apresentar defeito. Não enfraquecer a assertion para obter verde.
 
 ## Concluir o trabalho
 
-1. Executar os testes do projeto que estiverem no escopo e forem seguros no ambiente atual.
-2. Executar `qa-check` sobre as suítes criadas ou revisadas.
-3. Gerar o relatório estático quando houver specs suficientes.
-4. Informar arquivos alterados, verificações executadas, lacunas contratuais e itens não executados.
-5. Não declarar cobertura ou conformidade enquanto `qa-check` tiver violações `error` ou o relatório tiver achados `high` não resolvidos.
+1. No fluxo integral de criação, ampliação ou revisão de cobertura, apresentar o inventário final com método, rota completa, handler, arquivo/linha e rotas dinâmicas não resolvidas.
+2. Nesse fluxo integral, apresentar o checklist compacto endpoint × categoria × subcaso/alvo, incluindo fonte, oráculo, camada-alvo, camada exercitada e limites. Para cada item coberto, incluir spec e título exato do `it`; para itens não aplicáveis ou bloqueados, incluir a evidência concreta. Não criar um gerador exclusivo para produzir a matriz. Em escopos grandes, persistir o Markdown no projeto consumidor somente quando houver autorização de escrita; caso contrário, apresentar o detalhamento no fechamento.
+3. Confirmar que todo endpoint inventariado possui fluxo principal coberto ou bloqueio explícito.
+4. Confirmar que todas as categorias e todos os subcasos aplicáveis possuem cenários com oráculos suficientes.
+5. Confirmar persistência depois de escritas e ausência de efeito depois de rejeições, quando verificáveis.
+6. Confirmar limpeza, restauração de estado e ausência de testes dependentes de ordem. Quando um recurso criado não puder ser removido — ausência de endpoint de exclusão ou de restauração segura —, avisar explicitamente no relatório final quais recursos, por quê, e em que a suíte se apoia no lugar (chave única por execução, reset de ambiente).
+7. Confirmar que fluxos complexos usam AAA intencional e que títulos, ações e assertions sustentam cada vínculo da matriz.
+8. Confirmar que imports estão resolvidos, requests passam pelo client compartilhado, rotas estão centralizadas, helpers executam cleanup real, não há exports ou aliases sem consumidor e módulos não misturam requests, factories e assertions.
+9. Quando a arquitetura-base for usada, informar o comando e o resultado de `validar-suite-gerada.mjs`.
+10. Informar separadamente cobertura e execução: comandos, resultados, arquivos alterados, endpoints cobertos, camadas exercitadas, bloqueios e pendências.
+11. Usar três conclusões cumulativas: **cobertura implementada completa** exige todos os alvos aplicáveis cobertos na camada-alvo e nenhum item pendente ou bloqueado; **cobertura exercitada completa** exige cobertura implementada completa e ação e oráculo de cada linha coberta alcançados; **suíte aprovada** exige cobertura exercitada completa e todas essas linhas aprovadas. Falha confirmada do produto pode deixar a linha exercitada, nunca aprovada; relatar o defeito sem enfraquecer a expectativa.

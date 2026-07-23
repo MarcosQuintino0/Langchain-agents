@@ -10,12 +10,15 @@
 | Skill transitiva | Instalada por ser dependência de outra. |
 | Reference | Instrução detalhada que a IA lê somente quando o fluxo correspondente precisa dela. |
 | Asset | Arquivo reutilizável na saída, como template, schema ou catálogo. |
-| Eval | Cenário com prompt, fixture e resultado esperado usado para avaliar uma skill. |
+| Eval | Execução controlada de uma IA com prompt, skill e fixture, comparada com um gabarito externo. |
 | Projeção distribuída | Parte da fonte que permanece depois de aplicar `distribution.exclude`. |
 | `agents/openai.yaml` | Metadados de apresentação e prompt inicial; não substitui `SKILL.md`. |
 | Frontmatter | Cabeçalho YAML entre `---` no início de `SKILL.md`. |
 | Runtime | Arquivos e dependências necessários durante o uso da skill no consumidor. |
 | Gate | Verificação obrigatória que precisa passar antes de continuar ou declarar sucesso. |
+| Inventário QA API | Lista de método, rota, handler e evidência dos endpoints do escopo. |
+| Categoria de teste | Área do catálogo aplicada a um endpoint, como fluxo principal, validação, segurança ou paginação. |
+| Situação de cobertura | `coberta`, `não se aplica`, `bloqueada` ou `pendente` para uma combinação de endpoint e categoria. |
 | Oráculo | Regra usada pelo teste para decidir se o comportamento observado está correto. |
 | Cleanup | Remoção da massa criada ou restauração do estado alterado pelo teste. |
 | Contrato normativo | Fonte aprovada que define o comportamento esperado, como OpenAPI ou requisito formal. |

@@ -1,66 +1,78 @@
-# Cobertura e validação
+# Cobertura e oráculos
 
-`qa-check` bloqueia violações mecânicas. `qa-report` produz uma visão estática de contrato, tags,
-regras e lacunas. Eles complementam a execução Cypress e não provam sozinhos que o produto funciona.
+## Unidade de cobertura
 
-## Comandos
+A unidade de revisão é endpoint × categoria × subcaso/alvo. Uma categoria geral não substitui os
+campos, partições, regras, estados, perfis, filtros ou capacidades que precisam de decisões próprias.
+A economia vem de registrar dados comuns uma vez no cabeçalho do endpoint:
 
-Consulte a ajuda:
+```markdown
+### `POST /users`
 
-```bash
-node .agents/skills/qa-api/scripts/qa-check.mjs --help
-node .agents/skills/qa-api/scripts/qa-report.mjs --help
+- Handler e fonte: `createUser` — `routes/users.js:20`
+- Camada-alvo: API integrada
+- Camada exercitada: HTTP, validação, serviço e persistência reais
+- Execução: aprovado
+
+- `CAT-01 — Fluxo principal`
+  - `[coberta]` criação válida — retorna ID e persiste os campos;
+    teste: `crud.cy.js > deve criar...`
+- `CAT-02 — Ausência`
+  - `[coberta]` `body.name` ausente — erro confirmado e coleção inalterada;
+    teste: `validacoes.cy.js > deve rejeitar...`
+- `CAT-10 — Listagem`
+  - `[não se aplica]` — este endpoint não retorna coleção
 ```
 
-Exemplo para a API `users`:
+Situações permitidas:
 
-```bash
-node .agents/skills/qa-api/scripts/qa-check.mjs --api users
-node .agents/skills/qa-api/scripts/qa-report.mjs --api users --open
+- `coberta`: existe teste ativo com oráculo suficiente;
+- `não se aplica`: as fontes provam que a capacidade não existe;
+- `bloqueada`: existe impedimento objetivo para analisar ou implementar o alvo;
+- `pendente`: ainda falta análise, decisão ou implementação.
+
+Nenhum item pendente ou bloqueado é compatível com declaração de cobertura implementada completa.
+
+Usar exatamente um estado por linha. Não criar router harness, serviço em memória ou outra API falsa para substituir uma aplicação indisponível. Nesse caso, registrar a execução como `não executado` ou `impedida pelo ambiente`.
+
+Cobertura e execução são dimensões diferentes. As três conclusões são cumulativas: cobertura exercitada completa exige antes cobertura implementada completa; suíte aprovada exige antes cobertura exercitada completa e todas as linhas aprovadas. Uma falha confirmada do produto pode deixar a linha exercitada, mas nunca aprovada; a suíte continua vermelha e o defeito deve ser relatado. `Não executado`, `impedida pelo ambiente`, `falhou por teste` e `inconclusiva` impedem considerar a linha exercitada. Linhas `não se aplica` usam `—` na execução.
+
+Categoria e execução não podem ser inferidas pelo texto do teste. Cada vínculo precisa apontar para
+uma prova específica do `it`, e `aprovado` só pode vir de execução real. A matriz deve ser escrita
+diretamente em Markdown; não criar gerador ou JSON intermediário.
+
+## Oráculo mínimo
+
+### Leitura
+
+Validar status exato, headers relevantes, JSON Schema com AJV ou validador equivalente já adotado
+quando houver contrato confirmado, valores e regras da resposta. Schema não substitui comparação
+funcional.
+
+### Escrita
+
+Além da resposta, reconsultar o mesmo ID ou chave para comprovar o estado persistido.
+
+### Rejeição
+
+Validar o erro confirmado, ausência de vazamento e ausência de criação, alteração ou exclusão parcial.
+
+### Segurança
+
+Usar identidade e perfil conhecidos, provar a validade do perfil negativo com controle positivo e
+conferir o possível efeito com uma identidade capaz de observar onde a escrita indevida ocorreria.
+
+### Arquivos e coleções
+
+Validar bytes, headers, ordem, filtros, metadados e conteúdo real. Ordenação exige ao menos dois
+valores distintos que diferenciem `asc` de `desc`. Existência de body ou array não basta.
+
+## Assertions que não fecham cobertura sozinhas
+
+```js
+expect(response.status).to.be.lessThan(500);
+expect(response.body).to.exist;
+expect(response.body.items).to.be.an("array");
 ```
 
-Quando o projeto expuser aliases npm, prefira os aliases oficiais depois de confirmar que apontam
-para esses scripts.
-
-Os paths antigos `tools/qa-report.mjs` e `tools/qa-reindex.mjs` são apenas shims de migração. Novas
-integrações devem usar `scripts/`.
-
-## O que cada comando entrega
-
-| Comando | Resultado | Código de saída |
-| --- | --- | --- |
-| `qa-check` | Lista violações com arquivo, linha, severidade e código. | `0` sem violação, `1` com violação, `2` por erro de uso/leitura. |
-| `qa-report` | Gera `coverage.json` e `coverage.html` em `.agents/state/qa-api/reports/<api>/`. | Não falha apenas porque encontrou alertas. |
-
-O report só é marcado como consumível quando a análise estrutural é válida, existe contrato mínimo,
-há testes ativos e não existe alerta `high`. A pasta `.agents/state/qa-api/` precisa estar ignorada
-pelo Git antes da geração.
-
-## Catálogo canônico
-
-`assets/catalogo-testes.json` é validado por `assets/catalogo-testes.schema.json`. Os 18 itens de
-`items` são razões primárias tagueáveis. `incorporatedChecks` contém seis verificações que fortalecem
-o mesmo cenário, como schema, persistência e não vazamento, sem criar um `it()` artificial.
-
-O catálogo também registra classificação, prioridade, tipos de oráculo, fronteiras entre tags e
-topologias de massa/cleanup.
-
-Em `@cobertura`, use apenas:
-
-- `aplicavel`;
-- `nao-aplicavel`;
-- `nao-confirmado`.
-
-Teste ativo é a evidência de cobertura. Check incorporado é uma assertion do cenário, não um quarto
-status.
-
-## Interpretação
-
-- Violação `error` do `qa-check`: corrigir antes de declarar conformidade.
-- Achado `high` do report: o artefato não é consumível até a resolução.
-- `nao-confirmado`: obter fonte contratual; não inventar expectativa.
-- `nao-aplicavel`: manter razão específica que demonstre por que a categoria não pertence à API.
-- `@bug`: manter a expectativa correta e usar somente após execução real ou evidência equivalente.
-
-Uma execução verde ainda pode ser fraca se validar somente status, aceitar vários statuses sem
-contrato, ignorar persistência ou não verificar vazamento de detalhes internos.
+Essas assertions podem complementar um teste, mas não comprovam o comportamento funcional.

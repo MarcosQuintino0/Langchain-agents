@@ -1,4 +1,4 @@
 interface:
   display_name: "QA API"
-  short_description: "Prepare, crie, revise e analise testes Cypress de API"
-  default_prompt: "Use $qa-api para preparar, criar ou revisar testes Cypress de API, analisar execuções ou validar cobertura com contrato confirmado e cleanup seguro."
+  short_description: "Crie testes Cypress integrados e rastreáveis com oráculos fortes"
+  default_prompt: "Use $qa-api para criar testes Cypress integrados via HTTP para todos os endpoints da API, aplicando o catálogo, oráculos fortes, a arquitetura-base e o gate estrutural."

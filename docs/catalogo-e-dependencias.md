@@ -17,10 +17,7 @@ distribuição, mas não decide quais projetos receberão cada skill — essa de
     },
     "qa-api": {
       "path": "skills/qa-api",
-      "dependencies": ["graphify"],
-      "distribution": {
-        "exclude": ["evals/**"]
-      }
+      "dependencies": ["graphify"]
     },
     "qa-api-fuzz": {
       "path": "skills/qa-api-fuzz",
@@ -55,10 +52,12 @@ Uma skill pode conter materiais úteis somente para desenvolvimento central. A p
 `distribution.exclude` remove esses caminhos do pacote instalado sem apagá-los da fonte:
 
 ```text
-skills/qa-api/evals/**                      permanece no catálogo e na CI
-.agents/skills/qa-api/evals/**              não é criado no consumidor
-.agents/skills/qa-api/assets/**             continua distribuído
+skills/minha-skill/evals/**                 permanece no catálogo e na CI
+.agents/skills/minha-skill/evals/**         não é criado no consumidor
+.agents/skills/minha-skill/references/**    continua distribuído
 ```
+
+Atualmente, `qa-api` não declara exclusões: todos os seus arquivos fazem parte da projeção distribuída.
 
 Os padrões aceitos são caminhos POSIX exatos, como `development-only.json`, ou uma subárvore
 terminada em `/**`, como `evals/**`. Globs genéricos, paths absolutos, `..`, barras invertidas,
@@ -98,7 +97,7 @@ Dependência também influencia distribuição. Se `graphify` muda, tudo que dep
 | --- | --- |
 | `skills/qa-api-fuzz/...` | `qa-api-fuzz` |
 | Arquivo distribuível em `skills/qa-api/...` | `qa-api`, `qa-api-fuzz` |
-| `skills/qa-api/evals/...` | Nenhuma; permanece somente na CI central |
+| Arquivo excluído por uma skill em `distribution.exclude` | Nenhuma; permanece somente na CI central |
 | `skills/graphify/...` | `graphify`, `qa-api`, `qa-api-fuzz` |
 | `catalog.json` | Todas |
 | Sincronizador central | Todas, pois o resultado gerado pode mudar |

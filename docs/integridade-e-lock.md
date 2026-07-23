@@ -24,8 +24,8 @@ instalada**, **quais dependências entraram** e **se alguém modificou a cópia*
       "name": "qa-api",
       "direct": true,
       "sha256": "2f8920f1...",
-      "files": 42,
-      "excluded": ["evals/**"]
+      "files": 13,
+      "excluded": []
     }
   ]
 }
@@ -80,9 +80,10 @@ Depois da normalização: ambos usam LF para o cálculo.
 Essa correção não ignora mudanças no texto. Alterar uma letra, adicionar arquivo ou renomear path
 continua mudando o hash.
 
-Uma mudança exclusivamente em `qa-api/evals/**` não muda o hash instalado, porque `evals/**` não faz
-parte da projeção. Alterar a própria lista `excluded`, um asset, uma referência ou um script muda o
-contrato da distribuição e é validado pelo sincronizador.
+Uma mudança em qualquer arquivo da `qa-api` atual muda o hash instalado, pois ela não declara
+exclusões. Em uma skill que use `distribution.exclude`, arquivos excluídos ficam fora da projeção.
+Alterar a própria lista `excluded`, uma referência ou um script distribuído muda o contrato da
+distribuição e é validado pelo sincronizador.
 
 ## O que acontece com edição manual
 
