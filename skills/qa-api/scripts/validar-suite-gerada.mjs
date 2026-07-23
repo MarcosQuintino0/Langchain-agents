@@ -1057,6 +1057,41 @@ export function validateSuite(directory, options = {}) {
         }
       }
 
+      // QAAPI-020: todo it precisa das tags @endpoint e @cat (CAT-01..12) no comentario imediatamente acima.
+      for (const testCall of testCalls) {
+        const lineStart = source.lastIndexOf("\n", testCall.index - 1) + 1;
+        const linhasAcima = source.slice(0, lineStart).split(/\r?\n/);
+        const comentarios = [];
+        for (let indice = linhasAcima.length - 1; indice >= 0; indice -= 1) {
+          const linha = linhasAcima[indice].trim();
+          if (linha === "") continue;
+          if (linha.startsWith("//")) {
+            comentarios.unshift(linha);
+            continue;
+          }
+          break;
+        }
+        const bloco = comentarios.join(" ");
+        const catMatch = bloco.match(/@cat\s+(CAT-\d{2})/);
+        if (!/@endpoint\s+\S/.test(bloco) || !catMatch) {
+          addError(
+            errors,
+            "QAAPI-020",
+            "it sem tag @endpoint/@cat no comentario acima; toda cobertura precisa ser rastreavel",
+            relativePath,
+            lineAt(source, testCall.index),
+          );
+        } else if (!/^CAT-(0[1-9]|1[0-2])$/.test(catMatch[1])) {
+          addError(
+            errors,
+            "QAAPI-020",
+            `@cat invalido "${catMatch[1]}"; use CAT-01 a CAT-12`,
+            relativePath,
+            lineAt(source, testCall.index),
+          );
+        }
+      }
+
       // QAAPI-019: parametro de callback de uma letra em .then esconde o dominio (ex.: .then((r) => ...)).
       const parametroOpacoThen = /\.then\(\s*\(\s*([a-z])\s*\)\s*=>/g;
       let opaco;

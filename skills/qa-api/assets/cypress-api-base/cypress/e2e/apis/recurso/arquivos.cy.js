@@ -14,6 +14,7 @@ describe("API Recurso", () => {
   setupHooks();
 
   context("POST e GET /recursos/:id/arquivos", () => {
+    // @endpoint POST /recursos/:id/arquivos  @cat CAT-12  @alvo upload-download-bytes
     it("deve armazenar e devolver exatamente os bytes e metadados do arquivo", () => {
       // Arrange: cria o recurso pai e bytes conhecidos para detectar qualquer alteração.
       criarRecursoDeTeste().then(({ id: recursoId }) => {

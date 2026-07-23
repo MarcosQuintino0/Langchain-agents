@@ -1,0 +1,15 @@
+{
+  "recurso": "recurso",
+  "endpoints": [
+    { "endpoint": "POST /recursos", "cats": ["CAT-01", "CAT-02"] },
+    { "endpoint": "GET /recursos", "cats": ["CAT-10"] },
+    {
+      "endpoint": "GET /recursos/:id",
+      "cats": ["CAT-08"],
+      "naoAplica": { "CAT-12": "endpoint não devolve arquivo" }
+    },
+    { "endpoint": "PATCH /recursos/:id", "cats": ["CAT-01", "CAT-02", "CAT-05", "CAT-08"] },
+    { "endpoint": "DELETE /recursos/:id", "cats": ["CAT-01"] },
+    { "endpoint": "POST /recursos/:id/arquivos", "cats": ["CAT-12"] }
+  ]
+}

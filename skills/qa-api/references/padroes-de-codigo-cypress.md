@@ -10,6 +10,7 @@ convenção existente do projeto quando ela não enfraquecer cobertura, oráculo
 - Hierarquia `describe`, `context` e `it`
 - Títulos dos testes
 - Rastreabilidade entre título, assertions e matriz
+- Tags de rastreabilidade
 - Documentação viva, AAA e comentários intencionais
 - Fluxo Cypress: encadeamento plano e Arrange por helper
 - Organização e helpers
@@ -104,15 +105,45 @@ matriz deve identificar endpoint, categoria, subcaso, fonte no backend, oráculo
 camada exercitada, dependências reais alcançadas, limites e execução.
 Não derivar categorias por regex ou palavras do `describe`, `context` ou título. O vínculo nasce do
 alvo planejado e das assertions que realmente o comprovam; o agrupamento visual não é oráculo.
-Não depender de `CatalogoTags`, JSDoc extenso ou comentários no código como única rastreabilidade.
-Se o comportamento não puder ser comprovado, ajustar o título e manter o subcaso bloqueado ou
-pendente; não prometer no título o que o teste não demonstra.
+Cada `it` leva as tags obrigatórias `@endpoint` e `@cat` (seção seguinte) como índice de
+rastreabilidade; elas alimentam o relatório de cobertura, mas não substituem a assertion — a prova
+continua sendo o oráculo. Não depender de JSDoc extenso nem de comentários no código como
+rastreabilidade. Se o comportamento não puder ser comprovado, ajustar o título e manter o subcaso
+bloqueado ou pendente; não prometer no título o que o teste não demonstra.
+
+## Tags de rastreabilidade
+
+Todo `it` leva uma linha de tags logo acima dele, ligando o teste ao endpoint e à categoria do
+catálogo. É o índice que o relatório de cobertura (`scripts/qa-cobertura.mjs`) usa para mostrar, por
+endpoint, o que está coberto; o validador estrutural exige `@endpoint` e `@cat`.
+
+```js
+// @endpoint POST /service-requests  @cat CAT-04  @alvo title-limite-superior
+it("deve rejeitar title com 121 caracteres sem criar registro", () => {
+  // ...
+});
+```
+
+- `@endpoint` (obrigatória): método e rota completa como no inventário — `POST /service-requests`,
+  `GET /service-requests/:id`.
+- `@cat` (obrigatória): a categoria do catálogo, `CAT-01` a `CAT-12`. Uma por `it` — a categoria do
+  alvo principal que o teste prova. Se um cenário provar alvos de categorias diferentes, preferir um
+  `it` por alvo, em vez de acumular categorias numa única tag.
+- `@alvo` (opcional): um slug curto do subcaso (campo, partição, regra), para diferenciar vários
+  `it` do mesmo `@endpoint`/`@cat`.
+
+A tag é índice, não oráculo: ela declara o que o teste pretende cobrir; a assertion é que prova. O
+relatório nunca marca algo como aprovado por causa da tag — só por execução real. Uma tag que não
+corresponde à ação e às assertions do `it` é um defeito de rastreabilidade.
 
 ## Documentação viva, AAA e comentários intencionais
 
-Iniciar cada arquivo `*.cy.js` com uma descrição curta antes dos imports. Informar o recurso, a
-capacidade e o objetivo funcional sem transformar o cabeçalho em catálogo de campos. Essa posição
-é obrigatória quando a arquitetura-base e seu gate estrutural forem usados.
+Iniciar cada arquivo `*.cy.js` com uma descrição curta antes dos imports. O cabeçalho deve orientar
+o leitor sobre a API coberta: o recurso, a capacidade e o objetivo funcional, e quando útil uma
+regra de contrato não óbvia (um estado terminal, uma trava, um efeito). Não transformar o cabeçalho
+em catálogo de campos nem em lista de endpoints — os `context("<MÉTODO> <rota>")` já enumeram os
+endpoints e não desatualizam. Essa posição é obrigatória quando a arquitetura-base e seu gate
+estrutural forem usados.
 
 ```js
 /**

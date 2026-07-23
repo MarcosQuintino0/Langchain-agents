@@ -10,6 +10,7 @@ describe("API Recurso", () => {
   setupHooks();
 
   context("POST /recursos — validações de entrada", () => {
+    // @endpoint POST /recursos  @cat CAT-02  @alvo nome-ausente
     it("deve rejeitar criação sem nome sem persistir registro", () => {
       // Arrange: monta um payload sem o campo obrigatório.
       const invalido = RecursoFactory.semCampo("nome");
@@ -26,6 +27,7 @@ describe("API Recurso", () => {
   });
 
   context("PATCH /recursos/:id — validações de entrada", () => {
+    // @endpoint PATCH /recursos/:id  @cat CAT-02  @alvo nome-nulo
     it("deve rejeitar nome nulo sem modificar o recurso existente", () => {
       // Arrange: cria o recurso e preserva seu estado original.
       criarRecursoDeTeste().then(({ id, payload: original }) => {
@@ -47,6 +49,7 @@ describe("API Recurso", () => {
       { descricao: "body inteiro escalar", body: "nome inválido" },
       { descricao: "body inteiro em array", body: [] },
     ].forEach(({ descricao, body }) => {
+      // @endpoint PATCH /recursos/:id  @cat CAT-05  @alvo body-invalido
       it(`deve rejeitar ${descricao} sem modificar o recurso existente`, () => {
         // Arrange: cria o estado que precisa permanecer intacto após a rejeição.
         criarRecursoDeTeste().then(({ id, payload: original }) => {

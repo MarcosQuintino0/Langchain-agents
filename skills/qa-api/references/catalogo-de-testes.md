@@ -21,7 +21,7 @@ Aplicar este catálogo inteiro a cada endpoint inventariado. O catálogo define 
 ## Regras de aplicação
 
 - Avaliar todas as categorias para cada endpoint; não escolher uma amostra subjetiva.
-- Usar os identificadores estáveis `CAT-01` a `CAT-12` na matriz de cobertura sem substituir o nome em português.
+- Usar os identificadores estáveis `CAT-01` a `CAT-12` na matriz de cobertura e como valor da tag `@cat` de cada `it` (ver [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md)), sem substituir o nome em português.
 - Decompor cada categoria em subcasos ou alvos verificáveis. A unidade de cobertura é endpoint × categoria × campo, partição, regra, estado, relacionamento, perfil, filtro ou capacidade aplicável.
 - Alterar um campo ou partição por vez quando a alteração puder mudar a causa da resposta.
 - Testar separadamente campos e partições com regras próprias. Só compartilhar cenário quando preparação, ação e oráculos realmente comprovarem todos eles.

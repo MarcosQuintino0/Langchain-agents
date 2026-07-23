@@ -33,6 +33,7 @@ function write(root, path, content) {
 function validSpec(description, body = 'expect(200, "status confirmado").to.equal(200);') {
   return `/** ${description} */
 describe("${description}", () => {
+  // @endpoint GET /recurso  @cat CAT-01
   it("deve validar o comportamento", () => {
     ${body}
   });
@@ -50,6 +51,7 @@ import { preparar } from "./_support/helpers.js";
 import { payloadValido } from "./_support/payload.js";
 
 describe("CRUD", () => {
+  // @endpoint GET /recurso  @cat CAT-01
   it("deve validar o comportamento", () => {
     const resposta = preparar(() => ({ status: 200, body: payloadValido() }));
     statusConfirmado(resposta);
@@ -65,6 +67,7 @@ describe("CRUD", () => {
 import { respostaEsperada } from "./_support/contrato.js";
 
 context("Workflow", () => {
+  // @endpoint POST /recursos/:id/acao  @cat CAT-07
   it("deve observar a transicao", () => {
     expect({ status: 200 }, \`workflow deve retornar \${respostaEsperada.status}\`)
       .to.deep.equal(respostaEsperada);
@@ -149,6 +152,7 @@ import { preparar } from "../_support/helpers.js";
 import { payloadValido } from "../_support/factories.js";
 
 describe("CRUD", () => {
+  // @endpoint GET /recurso  @cat CAT-01
   it("deve validar o comportamento", () => {
     const resposta = preparar(() => ({ status: 200, body: payloadValido() }));
     statusConfirmado(resposta);
@@ -172,6 +176,7 @@ import { endpoints } from "./_support/endpoints.js";
 
 describe("Contrato comum", () => {
   endpoints.forEach(({ titulo }) => {
+    // @endpoint GET /recurso  @cat CAT-08
     it(\`deve rejeitar \${titulo} sem credencial\`, () => {
       expect(401, "endpoint protegido deve exigir credencial").to.equal(401);
     });
@@ -274,6 +279,55 @@ describe("CRUD", () => {
   assert.ok(
     !result.errors.some((error) => error.code === "QAAPI-019"),
     "nome de dominio nao deve disparar QAAPI-019",
+  );
+});
+
+test("rejeita it sem tag @endpoint/@cat (QAAPI-020)", (context) => {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  createValidSuite(root);
+  write(
+    root,
+    "crud.cy.js",
+    `/** Fluxo sem tag. */
+describe("CRUD", () => {
+  it("deve validar o comportamento", () => {
+    expect(200, "status confirmado").to.equal(200);
+  });
+});\n`,
+  );
+
+  const result = validateSuite(root);
+
+  assert.equal(result.valid, false);
+  assert.ok(
+    result.errors.some((error) => error.code === "QAAPI-020"),
+    "esperava QAAPI-020 para it sem tag",
+  );
+});
+
+test("rejeita @cat invalido na tag (QAAPI-020)", (context) => {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  createValidSuite(root);
+  write(
+    root,
+    "crud.cy.js",
+    `/** Fluxo com cat invalido. */
+describe("CRUD", () => {
+  // @endpoint GET /recurso  @cat CAT-99
+  it("deve validar o comportamento", () => {
+    expect(200, "status confirmado").to.equal(200);
+  });
+});\n`,
+  );
+
+  const result = validateSuite(root);
+
+  assert.equal(result.valid, false);
+  assert.ok(
+    result.errors.some((error) => error.code === "QAAPI-020" && /CAT-99/.test(error.message)),
+    "esperava QAAPI-020 para @cat invalido",
   );
 });
 
@@ -450,6 +504,7 @@ test("opcoes permitem excecao explicita ao padrao-base sem enfraquecer outras re
     "criacao.cy.js",
     `/** Padrao preexistente do consumidor. */
 import { api } from "./_support/api.js";
+// @endpoint GET /recurso  @cat CAT-01
 it("deve usar o client", () => {
   expect(api, "client do recurso deve estar disponivel").to.deep.equal({});
 });\n`,

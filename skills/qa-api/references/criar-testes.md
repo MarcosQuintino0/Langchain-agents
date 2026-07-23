@@ -46,9 +46,14 @@ Não repetir endpoint, handler, camada ou execução em cada subcaso quando fore
 Compactar significa herdar esses dados do cabeçalho, nunca esconder subcasos aplicáveis. Registrar
 uma única justificativa por categoria integralmente não aplicável.
 
-A matriz é Markdown para leitura humana. Não criar script gerador, JSON intermediário nem código que
-classifique testes pelos títulos. Um validador pode inspecionar a suíte ou a rastreabilidade, mas
-não deve produzir nem reescrever a matriz.
+A matriz em Markdown é o planejamento humano da cobertura. Além dela, a cobertura é rastreada por
+tags nos testes (`@endpoint` e `@cat`, ver [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md))
+e por um manifesto do esperado (`_support/cobertura.json`), que alimentam o relatório gerado por
+`scripts/qa-cobertura.mjs`. Esse gerador mostra o que os testes **declaram** cobrir e o que a
+**execução** comprovou: uma célula só fica aprovada com execução real, nunca por causa da tag. Ele
+não julga a força do oráculo — essa revisão continua obrigatória e não é substituída pelo relatório.
+Não classificar cobertura pelo texto do título: o vínculo nasce da tag explícita e da assertion que
+realmente prova o alvo.
 
 Estados de cobertura permitidos: `pendente`, `coberta`, `bloqueada` e `não se aplica`. Não combinar
 estados. Para esta skill, a camada-alvo é a API integrada por HTTP. `API integrada` significa que o Cypress envia HTTP à aplicação
@@ -120,6 +125,5 @@ não pode ser convertido em assertion.
 6. Executar a suíte mais ampla quando for segura e proporcional ao escopo.
 7. Informar exatamente o que não pôde ser executado e por quê.
 8. Atualizar a coluna de execução sem transformar falha, impedimento ou teste não executado em execução aprovada.
-9. Não criar gerador de matriz. Usar scripts somente para validar estrutura e rastreabilidade, sem
-   produzir ou reescrever os alvos.
-10. Em escopo pequeno, apresentar inventário e matriz detalhada no fechamento. Em escopo grande e com escrita autorizada, persistir a matriz em Markdown no projeto consumidor e apresentar no fechamento o resumo, o caminho do arquivo e todos os bloqueios ou pendências. Em revisão somente leitura, não criar arquivo: fornecer o detalhamento na resposta ou no formato solicitado.
+9. Gerar o relatório de cobertura com `scripts/qa-cobertura.mjs` a partir das tags, do manifesto `_support/cobertura.json` e, quando houver, do `report.json` da execução. O relatório mostra declarada, exercitada, aprovada e lacuna; ele não decide a força do oráculo nem marca algo como aprovado sem execução real.
+10. Em escopo pequeno, apresentar inventário e matriz detalhada no fechamento. Em escopo grande e com escrita autorizada, persistir a matriz em Markdown no projeto consumidor e gerar o relatório HTML de cobertura, apresentando no fechamento o resumo, o caminho do arquivo e todos os bloqueios ou pendências. Em revisão somente leitura, não criar arquivo: fornecer o detalhamento na resposta ou no formato solicitado.

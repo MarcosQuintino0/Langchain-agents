@@ -10,6 +10,7 @@ describe("API Recurso", () => {
   setupHooks();
 
   context("GET /recursos/:id — autenticação e autorização", () => {
+    // @endpoint GET /recursos/:id  @cat CAT-08  @alvo sem-autenticacao
     it("deve rejeitar consulta sem autenticação com o erro contratual", () => {
       // Arrange: cria o recurso no mesmo escopo usado pelos cenários diferenciais.
       const tokenPreparacao = tokenDeSeguranca("preparacao");
@@ -26,6 +27,7 @@ describe("API Recurso", () => {
       );
     });
 
+    // @endpoint GET /recursos/:id  @cat CAT-08  @alvo leitura-diferencial
     it("deve aceitar consulta com permissão de leitura e rejeitar o perfil somente escrita", () => {
       // Arrange: usa perfis do mesmo principal/tenant que variam somente nas permissões.
       const tokenPreparacao = tokenDeSeguranca("preparacao");
@@ -52,6 +54,7 @@ describe("API Recurso", () => {
   });
 
   context("PATCH /recursos/:id — autorização diferencial", () => {
+    // @endpoint PATCH /recursos/:id  @cat CAT-08  @alvo escrita-negada
     it("deve rejeitar atualização pelo perfil somente leitura e preservar os dados", () => {
       // Arrange: cria o estado no mesmo escopo e seleciona o perfil sem escrita.
       const tokenPreparacao = tokenDeSeguranca("preparacao");
@@ -77,6 +80,7 @@ describe("API Recurso", () => {
       );
     });
 
+    // @endpoint PATCH /recursos/:id  @cat CAT-08  @alvo escrita-permitida
     it("deve permitir atualização ao perfil com permissão de escrita e persistir os dados", () => {
       // Arrange: prepara massa no mesmo escopo e seleciona o perfil com escrita.
       const tokenPreparacao = tokenDeSeguranca("preparacao");

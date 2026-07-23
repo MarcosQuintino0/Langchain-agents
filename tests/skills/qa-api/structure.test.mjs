@@ -165,7 +165,7 @@ test("fase 2.1.1 torna layout, matriz compacta e gate estrutural verificáveis",
   assert.match(organization, /support global não importa specs nem módulos específicos de recurso/i);
   assert.match(organization, /não contêm assertions/i);
   assert.match(creation, /Montar a matriz compacta/);
-  assert.match(creation, /Não criar script gerador/i);
+  assert.match(creation, /qa-cobertura\.mjs/);
   assert.match(corpus, /validar-suite-gerada\.mjs/);
   assert.match(review, /expectativa sem fonte/i);
 });
@@ -214,8 +214,8 @@ test("contrato exige API integrada, separa evidência e execução e rejeita bac
   assert.match(creation, /`falhou por produto` significa que ação e oráculo daquela linha foram alcançados/);
   assert.match(creation, /posteriores como\s+`inconclusiva`/);
   assert.match(creation, /Não inferir cobertura por palavra/);
-  assert.match(creation, /Não criar script gerador/);
-  assert.match(creation, /não deve produzir nem reescrever a matriz/);
+  assert.match(creation, /só fica aprovada com execução real/);
+  assert.match(creation, /não julga a força do oráculo/);
   assert.match(skill, /Não gerar router harness, serviço em memória, repositório falso/);
   assert.match(skill, /Não substituir a API indisponível por uma API falsa/);
   assert.match(skill, /comentários intencionais `\/\/ Arrange:`, `\/\/ Act:` e `\/\/ Assert:`/);
@@ -230,6 +230,7 @@ test("estrutura da fase 2.1 exclui o motor v3, evals e documentação interna", 
   }
 
   assert.deepEqual(filesUnder("scripts"), [
+    "scripts/qa-cobertura.mjs",
     "scripts/qa-reindex.mjs",
     "scripts/validar-suite-gerada.mjs",
   ]);

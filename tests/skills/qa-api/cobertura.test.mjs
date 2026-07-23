@@ -1,0 +1,308 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+import {
+  analisar,
+  construirMatriz,
+  extrairTags,
+  gerarHtml,
+  lerManifesto,
+} from "../../../skills/qa-api/scripts/qa-cobertura.mjs";
+
+const testDir = dirname(fileURLToPath(import.meta.url));
+const repoRoot = resolve(testDir, "..", "..", "..");
+const script = join(repoRoot, "skills", "qa-api", "scripts", "qa-cobertura.mjs");
+
+function createTemporarySuite() {
+  return mkdtempSync(join(tmpdir(), "qa-api-cobertura-"));
+}
+
+function write(root, path, content) {
+  const destino = join(root, path);
+  mkdirSync(dirname(destino), { recursive: true });
+  writeFileSync(destino, content, "utf8");
+}
+
+// Dois specs tagueados (um it com @alvo, um sem @alvo), um it sem tag nenhuma,
+// mais o manifesto do esperado e um report.json (um passou, um falhou).
+function createFixture(root) {
+  write(
+    root,
+    "criacao.cy.js",
+    `// @endpoint POST /service-requests  @cat CAT-04  @alvo title-limite-superior
+it("deve rejeitar title com 121 caracteres sem criar registro", () => {
+  cy.wrap(422).should("equal", 422);
+});
+
+// @endpoint POST /service-requests @cat CAT-01
+it("deve criar service-request valido", () => {
+  cy.wrap(201).should("equal", 201);
+});
+
+it("deve fazer algo sem tag nenhuma", () => {
+  cy.wrap(true).should("equal", true);
+});
+`,
+  );
+  write(
+    root,
+    "listagem.cy.js",
+    `// @endpoint GET /service-requests @cat CAT-10
+it("deve paginar resultados", () => {
+  cy.wrap(200).should("equal", 200);
+});
+`,
+  );
+  write(
+    root,
+    "_support/cobertura.json",
+    `${JSON.stringify(
+      {
+        recurso: "service-requests",
+        endpoints: [
+          {
+            endpoint: "POST /service-requests",
+            cats: ["CAT-01", "CAT-02", "CAT-04", "CAT-08"],
+            naoAplica: { "CAT-12": "endpoint nao recebe arquivo" },
+          },
+          { endpoint: "GET /service-requests", cats: ["CAT-10"] },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  write(
+    root,
+    "report.json",
+    `${JSON.stringify(
+      {
+        stats: { suites: 1, tests: 3, passes: 1, failures: 1, pending: 0 },
+        results: [
+          {
+            title: "service-requests",
+            tests: [
+              {
+                title: "deve rejeitar title com 121 caracteres sem criar registro",
+                fullTitle:
+                  "service-requests deve rejeitar title com 121 caracteres sem criar registro",
+                state: "passed",
+                pass: true,
+                fail: false,
+              },
+              {
+                title: "deve criar service-request valido",
+                fullTitle: "service-requests deve criar service-request valido",
+                state: "failed",
+                pass: false,
+                fail: true,
+              },
+            ],
+          },
+        ],
+      },
+      null,
+      2,
+    )}\n`,
+  );
+  return { reportPath: join(root, "report.json") };
+}
+
+function fixture(context) {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  const meta = createFixture(root);
+  return { root, ...meta };
+}
+
+function celula(model, endpoint, cat) {
+  const linha = model.linhas.find((item) => item.endpoint === endpoint);
+  assert.ok(linha, `endpoint ausente na matriz: ${endpoint}`);
+  const alvo = linha.celulas.find((item) => item.cat === cat);
+  assert.ok(alvo, `categoria ausente na linha: ${cat}`);
+  return alvo;
+}
+
+test("extrairTags le @endpoint/@cat/@alvo e marca it sem tag", () => {
+  const source = `// @endpoint POST /service-requests  @cat CAT-04  @alvo title-limite-superior
+it("deve rejeitar title com 121 caracteres sem criar registro", () => {
+  cy.wrap(422).should("equal", 422);
+});
+
+it("deve fazer algo sem tag nenhuma", () => {
+  cy.wrap(true).should("equal", true);
+});
+`;
+
+  const entradas = extrairTags(source);
+
+  assert.equal(entradas.length, 2);
+  const [tagueado, semTag] = entradas;
+
+  assert.equal(tagueado.endpoint, "POST /service-requests");
+  assert.deepEqual(tagueado.cats, ["CAT-04"]);
+  assert.equal(tagueado.alvo, "title-limite-superior");
+  assert.equal(tagueado.semTag, false);
+  assert.equal(tagueado.linha, 2);
+  assert.equal(
+    tagueado.titulo,
+    "deve rejeitar title com 121 caracteres sem criar registro",
+  );
+
+  assert.equal(semTag.semTag, true);
+  assert.equal(semTag.endpoint, null);
+  assert.deepEqual(semTag.cats, []);
+  assert.equal(semTag.alvo, null);
+});
+
+test("extrairTags preserva o texto bruto de titulos template com ${...}", () => {
+  const source =
+    "// @endpoint GET /service-requests/:id @cat CAT-01\n" +
+    "it(`deve retornar ${id} existente`, () => {});\n";
+
+  const [entrada] = extrairTags(source);
+
+  assert.equal(entrada.endpoint, "GET /service-requests/:id");
+  assert.deepEqual(entrada.cats, ["CAT-01"]);
+  assert.equal(entrada.titulo, "deve retornar ${id} existente");
+});
+
+test("categoria esperada no manifesto sem it correspondente vira lacuna", (context) => {
+  const { root } = fixture(context);
+
+  const model = analisar(root);
+
+  assert.equal(celula(model, "POST /service-requests", "CAT-02").estado, "lacuna");
+  assert.equal(celula(model, "POST /service-requests", "CAT-08").estado, "lacuna");
+  // as categorias cobertas por it nao sao lacuna
+  assert.equal(celula(model, "POST /service-requests", "CAT-04").estado, "declarada");
+  assert.equal(celula(model, "GET /service-requests", "CAT-10").estado, "declarada");
+});
+
+test("com --report um it que passou vira aprovada; sem report fica declarada", (context) => {
+  const { root, reportPath } = fixture(context);
+
+  const semReport = analisar(root);
+  assert.equal(semReport.resumo.temReport, false);
+  assert.equal(celula(semReport, "POST /service-requests", "CAT-04").estado, "declarada");
+  assert.equal(semReport.resumo.aprovadas, 0);
+
+  const comReport = analisar(root, { reportPath });
+  assert.equal(comReport.resumo.temReport, true);
+  // it "deve rejeitar title..." passou -> aprovada
+  assert.equal(celula(comReport, "POST /service-requests", "CAT-04").estado, "aprovada");
+  // it "deve criar..." falhou no report -> permanece declarada
+  assert.equal(celula(comReport, "POST /service-requests", "CAT-01").estado, "declarada");
+  assert.equal(comReport.resumo.aprovadas, 1);
+});
+
+test("naoAplica nao conta como lacuna", (context) => {
+  const { root } = fixture(context);
+
+  const model = analisar(root);
+  const na = celula(model, "POST /service-requests", "CAT-12");
+
+  assert.equal(na.estado, "na");
+  assert.equal(na.na, true);
+  assert.match(na.justificativa, /nao recebe arquivo/);
+
+  const catsLacuna = model.linhas.flatMap((linha) =>
+    linha.celulas.filter((item) => item.estado === "lacuna").map((item) => item.cat),
+  );
+  assert.ok(!catsLacuna.includes("CAT-12"), "CAT-12 em naoAplica nao pode ser lacuna");
+  assert.equal(model.resumo.lacunas, 2);
+});
+
+test("construirMatriz e lerManifesto compoem o universo de endpoints e o esperado", (context) => {
+  const { root } = fixture(context);
+
+  const manifesto = lerManifesto(root);
+  assert.equal(manifesto.encontrados, 1);
+  assert.equal(manifesto.endpoints.size, 2);
+
+  const matriz = construirMatriz({
+    its: [],
+    manifesto,
+    report: null,
+  });
+  // sem nenhum it, todo esperado vira lacuna e nada fica declarado
+  assert.equal(matriz.resumo.endpoints, 2);
+  assert.equal(matriz.resumo.esperadas, 5);
+  assert.equal(matriz.resumo.declaradas, 0);
+  assert.equal(matriz.resumo.lacunas, 5);
+});
+
+test("gerarHtml produz relatorio self-contained com avisos honestos", (context) => {
+  const { root, reportPath } = fixture(context);
+
+  const semReport = gerarHtml(analisar(root));
+  assert.match(semReport, /Execução não fornecida/);
+  assert.match(semReport, /<!doctype html>/);
+
+  const comReport = gerarHtml(analisar(root, { reportPath }));
+  assert.match(comReport, /<style/);
+  assert.match(comReport, /POST \/service-requests/);
+  assert.doesNotMatch(comReport, /https?:\/\//, "relatorio deve ser self-contained");
+});
+
+test("sem manifesto o relatorio ainda sai e avisa no topo", (context) => {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(
+    root,
+    "criacao.cy.js",
+    `// @endpoint POST /orphans @cat CAT-01
+it("deve criar orphan", () => {
+  cy.wrap(201).should("equal", 201);
+});
+`,
+  );
+
+  const model = analisar(root);
+
+  assert.equal(model.resumo.temManifesto, false);
+  assert.equal(model.resumo.esperadas, 0);
+  assert.equal(model.resumo.lacunas, 0);
+  assert.equal(model.resumo.declaradas, 1);
+  assert.match(gerarHtml(model), /Sem manifesto/);
+});
+
+test("CLI --json retorna os contadores corretos, sem e com --report", (context) => {
+  const { root, reportPath } = fixture(context);
+
+  const semReport = spawnSync(process.execPath, [script, root, "--json"], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  assert.equal(semReport.status, 0, semReport.stderr);
+  assert.deepEqual(JSON.parse(semReport.stdout), {
+    endpoints: 2,
+    esperadas: 5,
+    declaradas: 3,
+    aprovadas: 0,
+    lacunas: 2,
+    semTag: 1,
+    tagsForaDoManifesto: 0,
+  });
+
+  const outFile = join(root, "cobertura.html");
+  const comReport = spawnSync(
+    process.execPath,
+    [script, root, "--report", reportPath, "--out", outFile, "--json"],
+    { encoding: "utf8", windowsHide: true },
+  );
+  assert.equal(comReport.status, 0, comReport.stderr);
+  const resumo = JSON.parse(comReport.stdout);
+  assert.equal(resumo.aprovadas, 1);
+  assert.equal(resumo.declaradas, 3);
+  assert.equal(resumo.lacunas, 2);
+
+  const html = readFileSync(outFile, "utf8");
+  assert.match(html, /<!doctype html>/);
+  assert.match(html, /POST \/service-requests/);
+});

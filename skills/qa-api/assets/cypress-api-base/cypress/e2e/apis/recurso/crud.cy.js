@@ -11,6 +11,7 @@ describe("API Recurso", () => {
   setupHooks();
 
   context("POST /recursos", () => {
+    // @endpoint POST /recursos  @cat CAT-01  @alvo criacao-persistida
     it("deve criar o recurso e persistir os dados enviados", () => {
       // Arrange: monta dados únicos para evitar colisão entre execuções.
       const payload = RecursoFactory.valido();
@@ -28,6 +29,7 @@ describe("API Recurso", () => {
   });
 
   context("PATCH /recursos/:id", () => {
+    // @endpoint PATCH /recursos/:id  @cat CAT-01  @alvo atualizacao-persistida
     it("deve atualizar o recurso e persistir os novos valores", () => {
       // Arrange: cria massa própria e monta valores diferentes dos originais.
       criarRecursoDeTeste().then(({ id }) => {
@@ -48,6 +50,7 @@ describe("API Recurso", () => {
   });
 
   context("DELETE /recursos/:id", () => {
+    // @endpoint DELETE /recursos/:id  @cat CAT-01  @alvo exclusao-confirmada
     it("deve excluir o recurso e confirmar sua ausência", () => {
       // Arrange: cria massa exclusiva e mantém o ID registrado para cleanup defensivo.
       criarRecursoDeTeste().then(({ id }) => {
@@ -66,6 +69,7 @@ describe("API Recurso", () => {
   });
 
   context("GET /recursos", () => {
+    // @endpoint GET /recursos  @cat CAT-10  @alvo filtro-exato
     it("deve listar deterministicamente o recurso criado pelo filtro exato", () => {
       // Arrange: cria um nome único que o endpoint deve aceitar como filtro exato.
       criarRecursoDeTeste().then(({ id, payload }) => {
