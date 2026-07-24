@@ -250,6 +250,23 @@ test("gerarHtml produz relatorio self-contained com avisos honestos", (context) 
   assert.doesNotMatch(comReport, /https?:\/\//, "relatorio deve ser self-contained");
 });
 
+test("gerarHtml traz glossario das categorias, chips na matriz e status de falha", (context) => {
+  const { root, reportPath } = fixture(context);
+
+  const html = gerarHtml(analisar(root, { reportPath }));
+
+  // Glossario "O que e cada categoria" com nome legivel da CAT.
+  assert.match(html, /O que é cada categoria/);
+  assert.match(html, /Fluxo principal e resposta/);
+  // Matriz por chips (icone + classe de estado), nao emoji cru.
+  assert.match(html, /class="chip ap"/);
+  assert.match(html, /class="chip de"/);
+  // Um it que falhou no report aparece como "falhou" na lista de testes declarados.
+  assert.match(html, /class="st fa">falhou/);
+  // Nota de honestidade sempre presente.
+  assert.match(html, /Declarada não é aprovada/);
+});
+
 test("sem manifesto o relatorio ainda sai e avisa no topo", (context) => {
   const root = createTemporarySuite();
   context.after(() => rmSync(root, { recursive: true, force: true }));
@@ -286,6 +303,7 @@ test("CLI --json retorna os contadores corretos, sem e com --report", (context) 
     declaradas: 3,
     aprovadas: 0,
     lacunas: 2,
+    falhas: 0,
     semTag: 1,
     tagsForaDoManifesto: 0,
   });

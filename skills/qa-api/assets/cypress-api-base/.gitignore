@@ -1,0 +1,15 @@
+# Dependências
+node_modules/
+
+# Estado gerado por ferramentas da skill qa-api (mapa do backend, relatório de cobertura).
+# Não versionar: é derivado e específico da máquina/execução.
+.agents/state/
+
+# Artefatos de execução do Cypress
+cypress/videos/
+cypress/screenshots/
+cypress/downloads/
+cypress/logs/
+
+# Logs diversos
+*.log
