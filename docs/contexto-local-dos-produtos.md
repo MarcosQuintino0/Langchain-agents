@@ -46,6 +46,9 @@ Não repita as regras nos dois lugares. O `AGENTS.md` contém apenas o ponteiro;
     Codex e GitLab Duo reconhecem `AGENTS.md` e Agent Skills. Outros clientes compatíveis com a
     especificação de skills recebem a regra de descoberta pelo `SKILL.md`. Uma ferramenta que não
     suporte nenhum desses mecanismos precisa receber o caminho no prompt ou por integração própria.
+    Algumas ferramentas leem as skills em uma pasta própria (o Claude Code, por exemplo, olha só para
+    `.claude/skills/`) e precisam de um atalho local — o passo a passo está em
+    [Compatibilidade entre ferramentas de IA](compatibilidade-ferramentas.md).
 
 ## Criar o contexto de um consumidor
 

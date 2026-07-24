@@ -53,6 +53,7 @@ nav:
       - Catálogo e dependências: catalogo-e-dependencias.md
       - Contexto local dos produtos: contexto-local-dos-produtos.md
       - Projetos consumidores: projetos-consumidores.md
+      - Compatibilidade entre ferramentas de IA: compatibilidade-ferramentas.md
   - Skills:
       - QA API:
           - Visão geral: skills/qa-api/index.md
@@ -78,7 +79,6 @@ nav:
   - Ajuda e referência:
       - Problemas comuns: resolucao-problemas.md
       - Glossário: glossario.md
-      - Roadmap (não implementado): evolucao-futura.md
 
 plugins:
   - search
