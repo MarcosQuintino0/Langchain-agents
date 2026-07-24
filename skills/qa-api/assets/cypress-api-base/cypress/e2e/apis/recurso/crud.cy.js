@@ -70,13 +70,22 @@ describe("API Recurso", () => {
 
   context("GET /recursos", () => {
     // @endpoint GET /recursos  @cat CAT-10  @alvo filtro-exato
-    it("deve listar deterministicamente o recurso criado pelo filtro exato", () => {
-      // Arrange: cria um nome único que o endpoint deve aceitar como filtro exato.
-      criarRecursoDeTeste().then(({ id, payload }) => {
-        // Act: consulta a coleção usando o filtro confirmado no backend.
-        RecursoApi.listar({ nome: payload.nome }).then((resposta) => {
-          // Assert: localiza o ID exato sem depender da primeira página global.
-          RecursoAssert.listaContemRecurso({ resposta, id, enviado: payload });
+    it("deve listar apenas o recurso que casa o filtro exato, excluindo os demais", () => {
+      // Arrange: um distrator de nome diferente, que o filtro NÃO deve retornar.
+      criarRecursoDeTeste().then(({ id: idDistrator }) => {
+        // Arrange: o recurso alvo, com nome único que serve de filtro exato.
+        criarRecursoDeTeste().then(({ id: idAlvo, payload: alvo }) => {
+          // Act: consulta a coleção filtrando pelo nome exato do alvo.
+          RecursoApi.listar({ nome: alvo.nome }).then((resposta) => {
+            // Assert: contém o alvo e NÃO contém o distrator — prova que o filtro exclui,
+            // em vez de apenas confirmar que o alvo aparece numa lista possivelmente completa.
+            RecursoAssert.listaContemRecurso({
+              resposta,
+              id: idAlvo,
+              enviado: alvo,
+              ausenteId: idDistrator,
+            });
+          });
         });
       });
     });

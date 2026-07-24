@@ -8,7 +8,7 @@
         "CAT-06": "criação não endereça recurso alvo pelo path nem exige relacionamento na entrada",
         "CAT-07": "recurso ilustrativo sem regra de transição ou unicidade além da validação estrutural",
         "CAT-10": "criação não retorna coleção",
-        "CAT-11": "sem chave de idempotência; cada POST cria um recurso distinto",
+        "CAT-11": "sem chave de idempotência nem contrato de deduplicação neste recurso ilustrativo; não há regra de repetição a verificar",
         "CAT-12": "endpoint não recebe nem retorna arquivo"
       }
     },
@@ -16,9 +16,9 @@
       "endpoint": "GET /recursos",
       "cats": ["CAT-01", "CAT-05", "CAT-08", "CAT-10"],
       "naoAplica": {
-        "CAT-02": "coleção sem corpo; parâmetros de query são opcionais e cobertos na listagem (CAT-10)",
-        "CAT-03": "formato dos filtros validado junto da listagem (CAT-10)",
-        "CAT-04": "limites de página e tamanho cobertos na listagem (CAT-10)",
+        "CAT-02": "coleção sem corpo; ausência de parâmetros opcionais recai no comportamento padrão da listagem (CAT-10)",
+        "CAT-03": "filtro da listagem é string livre, sem formato, enum ou padrão a validar",
+        "CAT-04": "sem limite de entrada próprio; fronteiras de página e tamanho pertencem a CAT-10",
         "CAT-06": "coleção sem id de recurso alvo no path",
         "CAT-07": "sem regra de negócio além de filtros (CAT-10) e isolamento (CAT-08)",
         "CAT-09": "entrada é apenas query; sem campos controlados pelo servidor",
@@ -68,11 +68,11 @@
       "endpoint": "POST /recursos/:id/arquivos",
       "cats": ["CAT-01", "CAT-03", "CAT-04", "CAT-05", "CAT-06", "CAT-08", "CAT-12"],
       "naoAplica": {
-        "CAT-02": "entrada multipart de arquivo único; ausência de arquivo coberta em CAT-12",
+        "CAT-02": "entrada de arquivo binário único no corpo; ausência de arquivo coberta em CAT-12",
         "CAT-07": "sem regra de transição neste recurso ilustrativo",
-        "CAT-09": "transporte multipart sem campos controlados pelo cliente",
+        "CAT-09": "transporte binário no corpo, sem campos JSON controlados pelo cliente",
         "CAT-10": "não retorna coleção",
-        "CAT-11": "cada upload cria um anexo distinto; sem chave de idempotência"
+        "CAT-11": "sem chave de idempotência nem contrato de deduplicação; upload sem regra de repetição a verificar"
       }
     }
   ]

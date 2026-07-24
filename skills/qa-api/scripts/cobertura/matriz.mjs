@@ -18,7 +18,7 @@ export function construirMatriz({ its, manifesto, report }) {
 
   const cobertura = new Map(); // endpoint -> cat -> [itRef]
   const endpointsVistos = new Set();
-  const alertas = { semTag: [], foraDoManifesto: [], tagsIncompletas: [] };
+  const alertas = { semTag: [], foraDoManifesto: [], tagsIncompletas: [], naoAplicaTestado: [] };
   let falhas = 0; // its distintos que falharam na ultima execucao
 
   for (const it of its) {
@@ -83,35 +83,51 @@ export function construirMatriz({ its, manifesto, report }) {
       const itsAqui = cobEp.get(cat) ?? [];
       const na = naoAplica.has(cat);
       const esperada = catsEsperadas.has(cat) && !na;
-      let estado;
+      const temTeste = itsAqui.length > 0;
+      // Uma celula so fica verde com um teste que passou E nenhum que falhou. Se qualquer
+      // alvo daquela categoria falhou, a celula e "falhou" — nunca verde, para a matriz nao
+      // esconder uma falha atras de outro teste que passou.
+      const algumFalhou = temTeste && itsAqui.some((ref) => ref.estado === "failed");
+      const algumPassou = temTeste && itsAqui.some((ref) => ref.passou);
 
-      if (itsAqui.length > 0) {
-        const algumPassou = itsAqui.some((ref) => ref.passou);
-        estado = algumPassou ? "aprovada" : "declarada";
-        declaradas += 1;
-        if (algumPassou) aprovadas += 1;
-        if (itsAqui.some((ref) => ref.estado === "failed")) falhasLinha += 1;
-        if (temManifesto && !esperada && !na) {
-          for (const ref of itsAqui) {
-            alertas.foraDoManifesto.push({ ...ref, endpoint, cat });
-          }
-        }
+      let estado;
+      if (temTeste) {
+        estado = algumFalhou ? "falhou" : algumPassou ? "aprovada" : "declarada";
       } else if (na) {
         estado = "na";
         naCount += 1;
       } else if (esperada) {
         estado = "lacuna";
-        lacunas += 1;
-        lacunasLinha += 1;
       } else {
         estado = "vazio";
       }
+      if (algumFalhou) falhasLinha += 1;
 
+      // Contabilidade honesta:
+      //  - esperadas: so o que o manifesto exige (0 sem manifesto).
+      //  - declaradas/aprovadas: celula esperada OU, sem manifesto, qualquer celula com teste
+      //    (sem manifesto as tags sao a base). Aprovacao FORA do manifesto nao entra — vira alerta.
+      //  - o resumo da LINHA (X/Y) so conta esperadas, para o "aprovadas/esperadas" nunca mentir.
+      const naRazao = esperada || !temManifesto;
       if (esperada) {
         esperadas += 1;
         esperadasLinha += 1;
       }
-      if (estado === "aprovada") aprovadasLinha += 1;
+      if (temTeste && naRazao) declaradas += 1;
+      if (estado === "aprovada" && naRazao) aprovadas += 1;
+      if (estado === "aprovada" && esperada) aprovadasLinha += 1;
+      if (estado === "lacuna") {
+        lacunas += 1;
+        lacunasLinha += 1;
+      }
+
+      // Teste em celula que nao entra na razao: fora do manifesto, ou declarada naoAplica
+      // (contradicao — testou algo que disse nao se aplicar).
+      if (temTeste && temManifesto && !esperada) {
+        const destino = na ? alertas.naoAplicaTestado : alertas.foraDoManifesto;
+        for (const ref of itsAqui) destino.push({ ...ref, endpoint, cat });
+      }
+
       celulas.push({
         cat,
         estado,

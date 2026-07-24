@@ -119,6 +119,13 @@ test("oráculos e descoberta rejeitam cobertura superficial", () => {
   assert.match(skill, /Não considerar uma categoria coberta quando houver apenas status flexível/);
   assert.match(discovery, /continuar pela leitura direta do backend/);
   assert.match(discovery, /Não parar no controller/);
+  // Graphify obrigatório por padrão: check primeiro, gerar se preciso, fallback registrado,
+  // e o mapa localiza mas não substitui a leitura do backend.
+  assert.match(discovery, /Usar o Graphify \(obrigatório por padrão\)/);
+  assert.match(discovery, /qa:reindex:check/);
+  assert.match(discovery, /estreita a leitura, não a substitui/);
+  assert.match(discovery, /fallback registrado, não a norma/);
+  assert.match(skill, /Graphify \(obrigatório por padrão\)/);
   assert.match(oracles, /Status de sucesso não comprova persistência/);
   assert.match(oracles, /não encerra fluxo positivo/);
   assert.match(oracles, /Qual defeito este teste detecta/);
@@ -232,11 +239,11 @@ test("estrutura da fase 2.1 exclui o motor v3, evals e documentação interna", 
 
   assert.deepEqual(filesUnder("scripts").sort(), [
     "scripts/cobertura/catalogo.mjs",
+    "scripts/cobertura/codigo.mjs",
     "scripts/cobertura/comum.mjs",
     "scripts/cobertura/execucao.mjs",
     "scripts/cobertura/html.mjs",
     "scripts/cobertura/integridade.mjs",
-    "scripts/cobertura/inventario.mjs",
     "scripts/cobertura/manifesto.mjs",
     "scripts/cobertura/matriz.mjs",
     "scripts/cobertura/tags.mjs",

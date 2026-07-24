@@ -78,7 +78,7 @@ gerenciada e pode ser substituída na próxima sincronização.
 
 - Para melhorar uma skill existente, use o [Guia prático](guia-pratico.md).
 - Para criar `qa-frontend` ou outra capacidade, use [Adicionar uma nova skill](adicionar-nova-skill.md).
-- Para entender e usar a `qa-api`, abra o [Guia da QA API](skills/qa-api/index.md).
+- Para conhecer e usar as skills do catálogo, veja [Skills disponíveis](skills/index.md).
 - Para publicar uma versão, leia [Releases e versionamento](releases-e-versionamento.md).
 
 ## Checklist de ambiente pronto

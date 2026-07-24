@@ -13,6 +13,7 @@ import {
   gerarHtml,
   lerManifesto,
 } from "../../../skills/qa-api/scripts/qa-cobertura.mjs";
+import { parseTagString } from "../../../skills/qa-api/scripts/cobertura/tags.mjs";
 
 const testDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(testDir, "..", "..", "..");
@@ -172,6 +173,34 @@ test("extrairTags preserva o texto bruto de titulos template com ${...}", () => 
   assert.equal(entrada.titulo, "deve retornar ${id} existente");
 });
 
+test("extrairTags: parser robusto (comentado, test/specify, CAT-010, linha em branco)", () => {
+  // it comentado NAO conta como teste.
+  const comentado = extrairTags(
+    `// @endpoint POST /x @cat CAT-01\n// it("removido", () => {})\nit("real", () => {})`,
+  );
+  assert.equal(comentado.length, 1);
+  assert.equal(comentado[0].titulo, "real");
+
+  // test() e specify() sao visiveis (nao so it()).
+  assert.equal(
+    extrairTags(`// @endpoint POST /x @cat CAT-01\ntest("a", () => {});\nspecify("b", () => {})`).length,
+    2,
+  );
+
+  // CAT-010 nao e lido como CAT-01.
+  const dezena = parseTagString("@cat CAT-010");
+  assert.deepEqual(dezena.cats, []);
+  assert.deepEqual(dezena.catsInvalidas, ["CAT-010"]);
+
+  // Linha em branco entre a tag e o it nao perde a tag (concorda com o gate).
+  const comBranco = extrairTags(`// @endpoint POST /x @cat CAT-01\n\nit("com branco", () => {})`);
+  assert.equal(comBranco[0].semTag, false);
+  assert.equal(comBranco[0].endpoint, "POST /x");
+
+  // it dentro de string nao conta como teste.
+  assert.equal(extrairTags(`const s = "it(\\"fake\\", () => {})";`).length, 0);
+});
+
 test("categoria esperada no manifesto sem it correspondente vira lacuna", (context) => {
   const { root } = fixture(context);
 
@@ -196,9 +225,100 @@ test("com --report um it que passou vira aprovada; sem report fica declarada", (
   assert.equal(comReport.resumo.temReport, true);
   // it "deve rejeitar title..." passou -> aprovada
   assert.equal(celula(comReport, "POST /service-requests", "CAT-04").estado, "aprovada");
-  // it "deve criar..." falhou no report -> permanece declarada
-  assert.equal(celula(comReport, "POST /service-requests", "CAT-01").estado, "declarada");
+  // it "deve criar..." falhou no report -> celula "falhou", nunca verde
+  assert.equal(celula(comReport, "POST /service-requests", "CAT-01").estado, "falhou");
   assert.equal(comReport.resumo.aprovadas, 1);
+});
+
+test("célula com alvos mistos (um passa, um falha) fica 'falhou', nunca aprovada", (context) => {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(
+    root,
+    "crud.cy.js",
+    `// @endpoint POST /x  @cat CAT-01  @alvo passa
+it("cria e persiste", () => { cy.wrap(201).should("equal", 201); });
+// @endpoint POST /x  @cat CAT-01  @alvo falha
+it("cria no limite e persiste", () => { cy.wrap(1).should("equal", 1); });
+`,
+  );
+  write(root, "_support/cobertura.json", JSON.stringify({ recurso: "x", endpoints: [{ endpoint: "POST /x", cats: ["CAT-01"] }] }));
+  write(
+    root,
+    "report.json",
+    JSON.stringify({
+      results: [
+        {
+          title: "X",
+          tests: [
+            { title: "cria e persiste", fullTitle: "cria e persiste", state: "passed", pass: true },
+            { title: "cria no limite e persiste", fullTitle: "cria no limite e persiste", state: "failed", fail: true },
+          ],
+        },
+      ],
+    }),
+  );
+
+  const model = analisar(root, { reportPath: join(root, "report.json") });
+  const cel = celula(model, "POST /x", "CAT-01");
+  assert.equal(cel.its.length, 2, "a categoria tem dois alvos");
+  assert.equal(cel.estado, "falhou", "um alvo falhou: a célula não pode ficar verde");
+  assert.equal(model.resumo.aprovadas, 0, "nada aprovado enquanto houver falha na categoria");
+});
+
+test("casamento de título é exato: 'criar usuario' não é aprovado por 'criar usuario admin'", (context) => {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(root, "crud.cy.js", `// @endpoint POST /u @cat CAT-01\nit("deve criar usuario", () => {});\n`);
+  write(root, "_support/cobertura.json", JSON.stringify({ recurso: "u", endpoints: [{ endpoint: "POST /u", cats: ["CAT-01"] }] }));
+  write(root, "report.json", JSON.stringify({ results: [{ title: "U", tests: [
+    { title: "deve criar usuario administrador", fullTitle: "deve criar usuario administrador", state: "passed", pass: true },
+  ] }] }));
+
+  const model = analisar(root, { reportPath: join(root, "report.json") });
+  // O it "deve criar usuario" NÃO deve casar com o resultado de "...administrador".
+  assert.equal(celula(model, "POST /u", "CAT-01").estado, "declarada");
+  assert.equal(model.resumo.aprovadas, 0);
+});
+
+test("título dinâmico (${...}) gera alerta de integridade", (context) => {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(root, "crud.cy.js", "// @endpoint POST /x @cat CAT-01\nit(`deve rejeitar ${campo}`, () => {});\n");
+  write(root, "_support/cobertura.json", JSON.stringify({ recurso: "x", endpoints: [{ endpoint: "POST /x", cats: ["CAT-01"] }] }));
+
+  const model = analisar(root);
+  assert.ok(model.integridade.alertas.some((a) => a.codigo === "DINAMICO"));
+});
+
+test("aprovação fora do manifesto não infla o resumo; naoAplica testado gera alerta", (context) => {
+  const foraRoot = createTemporarySuite();
+  const naRoot = createTemporarySuite();
+  context.after(() => {
+    rmSync(foraRoot, { recursive: true, force: true });
+    rmSync(naRoot, { recursive: true, force: true });
+  });
+
+  // Manifesto espera CAT-01 (lacuna). Teste real cobre CAT-02 (fora do manifesto) e passa.
+  write(foraRoot, "crud.cy.js", `// @endpoint POST /y @cat CAT-02\nit("teste fora do manifesto", () => {});\n`);
+  write(foraRoot, "_support/cobertura.json", JSON.stringify({ recurso: "y", endpoints: [{ endpoint: "POST /y", cats: ["CAT-01"] }] }));
+  write(foraRoot, "report.json", JSON.stringify({ results: [{ title: "Y", tests: [
+    { title: "teste fora do manifesto", fullTitle: "teste fora do manifesto", state: "passed", pass: true },
+  ] }] }));
+
+  const fora = analisar(foraRoot, { reportPath: join(foraRoot, "report.json") });
+  const linha = fora.linhas.find((l) => l.endpoint === "POST /y");
+  assert.equal(linha.resumoLinha.aprovadas, 0, "aprovação fora do manifesto não conta no numerador");
+  assert.equal(linha.resumoLinha.esperadas, 1);
+  assert.equal(fora.resumo.lacunas, 1, "CAT-01 continua lacuna");
+  assert.equal(fora.resumo.tagsForaDoManifesto, 1);
+
+  // Manifesto marca CAT-05 naoAplica, mas existe teste tagueado CAT-05.
+  write(naRoot, "crud.cy.js", `// @endpoint POST /z @cat CAT-05\nit("testa algo declarado naoAplica", () => {});\n`);
+  write(naRoot, "_support/cobertura.json", JSON.stringify({ recurso: "z", endpoints: [{ endpoint: "POST /z", cats: ["CAT-01"], naoAplica: { "CAT-05": "declarado que nao se aplica aqui" } }] }));
+
+  const naModel = analisar(naRoot);
+  assert.equal(naModel.alertas.naoAplicaTestado.length, 1, "testar algo naoAplica precisa alertar");
 });
 
 test("naoAplica nao conta como lacuna", (context) => {
@@ -258,13 +378,16 @@ test("gerarHtml traz glossario das categorias, chips na matriz e status de falha
   // Glossario "O que e cada categoria" com nome legivel da CAT.
   assert.match(html, /O que é cada categoria/);
   assert.match(html, /Fluxo principal e resposta/);
-  // Matriz por chips (icone + classe de estado), nao emoji cru.
-  assert.match(html, /class="chip ap"/);
-  assert.match(html, /class="chip de"/);
+  // Matriz de cobertura: célula com teste = "coberta" (chip cob); célula que falhou = chip fa.
+  assert.match(html, /class="chip cob"/);
+  assert.match(html, /class="chip fa"/);
+  // A matriz não usa mais os chips de execução aprovada/declarada.
+  assert.doesNotMatch(html, /class="chip ap"/);
+  assert.doesNotMatch(html, /class="chip de"/);
   // Um it que falhou no report aparece como "falhou" na lista de testes declarados.
   assert.match(html, /class="st fa">falhou/);
   // Nota de honestidade sempre presente.
-  assert.match(html, /Declarada não é aprovada/);
+  assert.match(html, /mapa de cobertura, não de aprovação/);
 });
 
 test("gerarHtml v2: proveniência, justificativas, coluna-resumo e âncoras", (context) => {

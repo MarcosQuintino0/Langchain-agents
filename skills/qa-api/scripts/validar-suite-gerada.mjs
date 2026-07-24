@@ -16,8 +16,9 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { canStartRegex, maskNonCode, stripComments } from "./cobertura/codigo.mjs";
+import { parseTagString } from "./cobertura/tags.mjs";
 import { caminhoManifesto, validarManifesto } from "./cobertura/manifesto.mjs";
-import { cruzarComManifesto, lerGraph } from "./cobertura/inventario.mjs";
 
 const DEFAULT_BASE_SPECS = Object.freeze([
   "crud.cy.js",
@@ -82,9 +83,6 @@ Opcoes:
                                     specs. Use na fase de planejamento, antes dos testes.
   --manifesto-estrito               Exigir que cada justificativa de naoAplica cite
                                     evidencia (arquivo, linha, CAT ou endpoint).
-  --graph=<arquivo>                 graph.json do Graphify para cruzar com o manifesto
-                                    (QAAPI-023). Padrao: busca em .agents/state/qa-api/.
-  --sem-graph                       Nao cruzar com o graph.json.
   --json                            Emitir somente JSON.
   --ajuda                           Mostrar esta ajuda.
 
@@ -114,163 +112,6 @@ function filesUnder(directory) {
     if (entry.isDirectory()) return filesUnder(path);
     return entry.isFile() ? [path] : [];
   });
-}
-
-function canStartRegex(source, index) {
-  let cursor = index - 1;
-  while (cursor >= 0 && /\s/.test(source[cursor])) cursor -= 1;
-  if (cursor < 0) return true;
-
-  const previous = source[cursor];
-  if (/[\(\[\{:;,=!?&|+\-*%^~<>]/.test(previous)) return true;
-  if (!/[A-Za-z_$]/.test(previous)) return false;
-
-  let start = cursor;
-  while (start > 0 && /[\w$]/.test(source[start - 1])) start -= 1;
-  return /^(?:await|case|delete|do|else|in|instanceof|of|return|throw|typeof|void|yield)$/.test(
-    source.slice(start, cursor + 1),
-  );
-}
-
-function maskNonCode(source) {
-  const masked = [...source];
-  let state = "code";
-  let regexCharacterClass = false;
-
-  for (let index = 0; index < source.length; index += 1) {
-    const character = source[index];
-    const next = source[index + 1];
-
-    if (state === "code") {
-      if (character === "/" && next === "/") {
-        masked[index] = " ";
-        masked[index + 1] = " ";
-        index += 1;
-        state = "line-comment";
-      } else if (character === "/" && next === "*") {
-        masked[index] = " ";
-        masked[index + 1] = " ";
-        index += 1;
-        state = "block-comment";
-      } else if (character === "'") {
-        masked[index] = " ";
-        state = "single-quote";
-      } else if (character === '"') {
-        masked[index] = " ";
-        state = "double-quote";
-      } else if (character === "`") {
-        masked[index] = " ";
-        state = "template";
-      } else if (character === "/" && canStartRegex(source, index)) {
-        masked[index] = " ";
-        regexCharacterClass = false;
-        state = "regex";
-      }
-      continue;
-    }
-
-    if (character !== "\r" && character !== "\n") masked[index] = " ";
-
-    if (state === "line-comment" && (character === "\r" || character === "\n")) {
-      state = "code";
-    } else if (state === "block-comment" && character === "*" && next === "/") {
-      masked[index + 1] = " ";
-      index += 1;
-      state = "code";
-    } else if (
-      (state === "single-quote" || state === "double-quote" || state === "template") &&
-      character === "\\"
-    ) {
-      if (next !== "\r" && next !== "\n") masked[index + 1] = " ";
-      index += 1;
-    } else if (state === "regex" && character === "\\") {
-      if (next !== "\r" && next !== "\n") masked[index + 1] = " ";
-      index += 1;
-    } else if (state === "regex" && character === "[") {
-      regexCharacterClass = true;
-    } else if (state === "regex" && character === "]") {
-      regexCharacterClass = false;
-    } else if (state === "regex" && character === "/" && !regexCharacterClass) {
-      state = "code";
-    } else if (
-      (state === "single-quote" && character === "'") ||
-      (state === "double-quote" && character === '"') ||
-      (state === "template" && character === "`")
-    ) {
-      state = "code";
-    }
-  }
-
-  return masked.join("");
-}
-
-function stripComments(source) {
-  const stripped = [...source];
-  let state = "code";
-  let regexCharacterClass = false;
-
-  for (let index = 0; index < source.length; index += 1) {
-    const character = source[index];
-    const next = source[index + 1];
-
-    if (state === "code") {
-      if (character === "/" && next === "/") {
-        stripped[index] = " ";
-        stripped[index + 1] = " ";
-        index += 1;
-        state = "line-comment";
-      } else if (character === "/" && next === "*") {
-        stripped[index] = " ";
-        stripped[index + 1] = " ";
-        index += 1;
-        state = "block-comment";
-      } else if (character === "'") {
-        state = "single-quote";
-      } else if (character === '"') {
-        state = "double-quote";
-      } else if (character === "`") {
-        state = "template";
-      } else if (character === "/" && canStartRegex(source, index)) {
-        regexCharacterClass = false;
-        state = "regex";
-      }
-      continue;
-    }
-
-    if (state === "line-comment" || state === "block-comment") {
-      if (character !== "\r" && character !== "\n") stripped[index] = " ";
-    }
-
-    if (state === "line-comment" && (character === "\r" || character === "\n")) {
-      state = "code";
-    } else if (state === "block-comment" && character === "*" && next === "/") {
-      stripped[index + 1] = " ";
-      index += 1;
-      state = "code";
-    } else if (
-      (state === "single-quote" ||
-        state === "double-quote" ||
-        state === "template" ||
-        state === "regex") &&
-      character === "\\"
-    ) {
-      index += 1;
-    } else if (state === "regex" && character === "[") {
-      regexCharacterClass = true;
-    } else if (state === "regex" && character === "]") {
-      regexCharacterClass = false;
-    } else if (state === "regex" && character === "/" && !regexCharacterClass) {
-      state = "code";
-    } else if (
-      (state === "single-quote" && character === "'") ||
-      (state === "double-quote" && character === '"') ||
-      (state === "template" && character === "`")
-    ) {
-      state = "code";
-    }
-  }
-
-  return stripped.join("");
 }
 
 function findCalls(source, name) {
@@ -510,8 +351,6 @@ export function parseArguments(argv) {
     requireManifest: false,
     manifestOnly: false,
     manifestStrict: false,
-    graph: undefined,
-    skipGraph: false,
     json: false,
     help: false,
     directory: undefined,
@@ -535,10 +374,6 @@ export function parseArguments(argv) {
       options.requireManifest = true;
     } else if (argument === "--manifesto-estrito") {
       options.manifestStrict = true;
-    } else if (argument === "--sem-graph") {
-      options.skipGraph = true;
-    } else if (argument.startsWith("--graph=")) {
-      options.graph = argument.slice("--graph=".length);
     } else if (argument.startsWith("--specs-base=")) {
       options.baseSpecs = parseBaseSpecs(argument.slice("--specs-base=".length));
     } else if (argument.startsWith("-")) {
@@ -896,27 +731,8 @@ function isEmptyTestCallback(argument) {
   );
 }
 
-// Sobe a partir de `root` procurando o graph.json do Graphify em .agents/state/qa-api/.
-function descobrirGraph(root, explicito) {
-  if (explicito) return existsSync(explicito) ? explicito : undefined;
-  let atual = resolve(root);
-  for (let nivel = 0; nivel < 8; nivel += 1) {
-    for (const rel of [
-      join(".agents", "state", "qa-api", "graph.json"),
-      join(".agents", "state", "qa-api", "graphify-out", "graph.json"),
-    ]) {
-      const candidato = join(atual, rel);
-      if (existsSync(candidato)) return candidato;
-    }
-    const pai = dirname(atual);
-    if (pai === atual) break;
-    atual = pai;
-  }
-  return undefined;
-}
-
-// Valida o manifesto (gabarito) do recurso: QAAPI-021/022/024 e o cruzamento QAAPI-023.
-function validarGabarito(root, options, errors, warnings) {
+// Valida o manifesto (gabarito) do recurso: QAAPI-021/022/024.
+function validarGabarito(root, options, errors) {
   const manifestoPath = caminhoManifesto(root);
   const rel = normalizePath(relative(root, manifestoPath));
   if (!existsSync(manifestoPath)) {
@@ -944,26 +760,6 @@ function validarGabarito(root, options, errors, warnings) {
     estrito: options.manifestStrict ?? false,
   });
   for (const erro of resultado.errors) errors.push(erro);
-
-  // QAAPI-023: cruzamento com o inventario do backend (somente aviso).
-  if (options.skipGraph) return;
-  const graphPath = descobrirGraph(root, options.graph);
-  if (!graphPath) return; // sem mapa, check pulado silenciosamente
-  const graph = lerGraph(graphPath);
-  const graphRel = normalizePath(relative(root, graphPath));
-  if (!graph.reconhecido) {
-    warnings.push({
-      code: "QAAPI-023",
-      message: `graph.json presente mas ${graph.motivo ?? "sem rotas reconheciveis"}; cruzamento pulado`,
-      file: graphRel,
-    });
-    return;
-  }
-  const endpoints = Array.isArray(dados.endpoints)
-    ? dados.endpoints.map((item) => item?.endpoint).filter((item) => typeof item === "string")
-    : [];
-  const cruz = cruzarComManifesto(graph.rotas, endpoints, { arquivo: graphRel });
-  for (const aviso of cruz.warnings) warnings.push(aviso);
 }
 
 export function validateSuite(directory, options = {}) {
@@ -981,7 +777,7 @@ export function validateSuite(directory, options = {}) {
 
   // Modo gabarito: valida apenas o manifesto, sem exigir specs (fase de planejamento).
   if (options.manifestOnly) {
-    validarGabarito(root, options, errors, warnings);
+    validarGabarito(root, options, errors);
     errors.sort((left, right) =>
       `${left.file ?? ""}:${left.line ?? 0}:${left.code}`.localeCompare(
         `${right.file ?? ""}:${right.line ?? 0}:${right.code}`,
@@ -1189,9 +985,8 @@ export function validateSuite(directory, options = {}) {
           }
           break;
         }
-        const bloco = comentarios.join(" ");
-        const catMatch = bloco.match(/@cat\s+(CAT-\d{2})/);
-        if (!/@endpoint\s+\S/.test(bloco) || !catMatch) {
+        const tag = parseTagString(comentarios.join(" "));
+        if (!tag.endpoint || (tag.cats.length === 0 && tag.catsInvalidas.length === 0)) {
           addError(
             errors,
             "QAAPI-020",
@@ -1199,11 +994,11 @@ export function validateSuite(directory, options = {}) {
             relativePath,
             lineAt(source, testCall.index),
           );
-        } else if (!/^CAT-(0[1-9]|1[0-2])$/.test(catMatch[1])) {
+        } else if (tag.catsInvalidas.length > 0) {
           addError(
             errors,
             "QAAPI-020",
-            `@cat invalido "${catMatch[1]}"; use CAT-01 a CAT-12`,
+            `@cat invalido "${tag.catsInvalidas[0]}"; use CAT-01 a CAT-12`,
             relativePath,
             lineAt(source, testCall.index),
           );
@@ -1302,7 +1097,7 @@ export function validateSuite(directory, options = {}) {
   }
 
   // Gate do manifesto (gabarito): valida sempre que existir; opcionalmente exige que exista.
-  validarGabarito(root, options, errors, warnings);
+  validarGabarito(root, options, errors);
 
   errors.sort((left, right) =>
     `${left.file ?? ""}:${left.line ?? 0}:${left.code}`.localeCompare(

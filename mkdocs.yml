@@ -44,6 +44,7 @@ theme:
 nav:
   - Comece aqui:
       - Início: index.md
+      - Conhecer as skills: skills/index.md
       - Primeiros passos: primeiros-passos.md
       - Conceitos essenciais: conceitos.md
   - Criar e manter skills:
@@ -52,14 +53,17 @@ nav:
       - Catálogo e dependências: catalogo-e-dependencias.md
       - Contexto local dos produtos: contexto-local-dos-produtos.md
       - Projetos consumidores: projetos-consumidores.md
-  - QA API:
-      - Visão geral: skills/qa-api/index.md
-      - Instalação e configuração: skills/qa-api/configuracao.md
-      - Como funciona: skills/qa-api/como-funciona.md
-      - Como usar: skills/qa-api/como-usar.md
-      - Graphify e reindexação: skills/qa-api/graphify.md
-      - Cobertura e validação: skills/qa-api/cobertura.md
-      - Problemas comuns: skills/qa-api/problemas-comuns.md
+  - Skills:
+      - QA API:
+          - Visão geral: skills/qa-api/index.md
+          - Instalação e configuração: skills/qa-api/configuracao.md
+          - Como funciona: skills/qa-api/como-funciona.md
+          - Como usar: skills/qa-api/como-usar.md
+          - Graphify e reindexação: skills/qa-api/graphify.md
+          - Cobertura e validação: skills/qa-api/cobertura.md
+          - Problemas comuns: skills/qa-api/problemas-comuns.md
+      - QA API Fuzz: '!include ./skills/qa-api-fuzz/mkdocs.yml'
+      - Graphify: '!include ./skills/graphify/mkdocs.yml'
   - Releases e distribuição:
       - Sincronização manual: sincronizacao-manual.md
       - Releases e versionamento: releases-e-versionamento.md
@@ -75,9 +79,6 @@ nav:
       - Problemas comuns: resolucao-problemas.md
       - Glossário: glossario.md
       - Roadmap (não implementado): evolucao-futura.md
-  - Outras skills:
-      - QA API Fuzz: '!include ./skills/qa-api-fuzz/mkdocs.yml'
-      - Graphify: '!include ./skills/graphify/mkdocs.yml'
 
 plugins:
   - search

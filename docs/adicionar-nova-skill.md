@@ -3,6 +3,14 @@
 Este guia mostra o caminho completo usando `qa-frontend` como exemplo. Ele separa o que o código
 **exige**, o que o projeto **recomenda** e o que só é necessário em alguns casos.
 
+## Os três arquivos que você vai tocar
+
+| Arquivo | Pergunta que responde | Nesta página |
+| --- | --- | --- |
+| `skills/qa-frontend/SKILL.md` | Como a IA deve executar essa capacidade? | Passo 3 |
+| `catalog.json` | A skill existe e de quais depende? | Passo 5 |
+| `consumers.json` | Qual projeto recebe a skill e em qual branch? | Passo 7 |
+
 ## Antes de criar: é mesmo uma nova skill?
 
 Crie uma skill quando existir uma capacidade diferente e reutilizável. Exemplos:
@@ -205,8 +213,15 @@ Crie pelo menos `docs/skills/qa-frontend/index.md` com:
 6. um exemplo realista;
 7. problemas comuns.
 
-Depois adicione a página ao `nav` do `mkdocs.yml` da raiz. Não basta criar o Markdown: o build
-estrito avisa quando uma página de documentação não está navegável.
+Depois:
+
+- registre a página no `nav` do `mkdocs.yml` da raiz, como uma subseção nova dentro de `Skills`
+  (mesmo padrão de `qa-api`, `qa-api-fuzz` e `graphify`);
+- adicione um card para a skill em [`docs/skills/index.md`](skills/index.md), o catálogo visual que
+  aparece em "Conhecer as skills".
+
+Não basta criar o Markdown: o build estrito avisa quando uma página de documentação não está
+navegável.
 
 ## 7. Cadastre um consumidor, se alguém já for usar a skill
 
@@ -256,6 +271,13 @@ O mínimo útil costuma ser:
 
 Coloque esses testes em `tests/skills/qa-frontend/`, não dentro do pacote distribuído.
 
+Se a skill tiver um motor complexo que o próprio consumidor precise revalidar depois de instalado
+— é o caso de `qa-api-fuzz`, que distribui `tests/qa-fuzz.test.mjs` como conteúdo normal de runtime
+para quem mantém o consumidor rodar localmente —, esse teste não deve ser excluído por
+`distribution.exclude`. São dois propósitos diferentes: `tests/skills/<nome>/` valida a skill para
+a CI central; um teste dentro da própria skill valida o motor já instalado, para quem mantém o
+consumidor.
+
 ## 9. Valide tudo
 
 ```powershell
@@ -293,6 +315,7 @@ Após revisão e merge na branch padrão:
 | `name` e `description` no frontmatter | Sim | Sim |
 | `agents/openai.yaml` | Não | Recomendado |
 | Documentação em `docs/skills/<nome>/` | Não | Recomendado |
+| Card em `docs/skills/index.md` | Não | Recomendado |
 | Testes em `tests/skills/<nome>/` | Não | Recomendado |
 | Entrada em `consumers.json` | Só para distribuição a um projeto | Quando houver consumidor real |
 | `distribution.exclude` | Só se declarado | Obrigatório para material central que não é runtime |

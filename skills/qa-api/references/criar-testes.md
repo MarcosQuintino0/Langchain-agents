@@ -57,9 +57,8 @@ realmente prova o alvo.
 
 Escrever o manifesto **antes** dos specs, derivado do backend: é o gabarito da cobertura. Para cada
 endpoint, contabilizar as 12 categorias — cada uma em `cats` (será testada) ou em `naoAplica` com uma
-justificativa real. O gate `node scripts/validar-suite-gerada.mjs <recurso> --so-manifesto` exige essa
-contabilidade completa (QAAPI-021), rejeita justificativa genérica (QAAPI-022) e, quando houver
-`graph.json`, cruza o plano com as rotas reais do backend (QAAPI-023). Escrever o gabarito primeiro é o
+justificativa real. O gate `node <skill>/scripts/validar-suite-gerada.mjs <recurso> --so-manifesto`
+exige essa contabilidade completa (QAAPI-021) e rejeita justificativa genérica (QAAPI-022). Escrever o gabarito primeiro é o
 que torna a **lacuna** confiável: ela passa a medir "planejei e não entreguei", em vez de um gabarito
 ajustado aos testes depois. O relatório final ainda acende alertas de integridade se o manifesto for
 alterado depois dos specs, se a execução estiver desatualizada ou se houver títulos de `it` repetidos.
@@ -134,5 +133,5 @@ não pode ser convertido em assertion.
 6. Executar a suíte mais ampla quando for segura e proporcional ao escopo.
 7. Informar exatamente o que não pôde ser executado e por quê.
 8. Atualizar a coluna de execução sem transformar falha, impedimento ou teste não executado em execução aprovada.
-9. Gerar o relatório de cobertura com `scripts/qa-cobertura.mjs` a partir das tags, do manifesto `_support/cobertura.json` e, quando houver, do `report.json` da execução. Comando: `node scripts/qa-cobertura.mjs cypress/e2e/apis --report cypress/logs/report.json` (o `--report` é opcional; sem ele, nada aparece como aprovado). Por padrão o HTML vai para a pasta de estado não versionada `.agents/state/qa-api/cobertura/apis/<recurso>/cobertura.html` — não commitar; usar `--out` para escolher outro caminho. O relatório mostra declarada, aprovada, falhou e lacuna; ele não decide a força do oráculo nem marca algo como aprovado sem execução real.
+9. Gerar o relatório de cobertura com `scripts/qa-cobertura.mjs` a partir das tags, do manifesto `_support/cobertura.json` e, quando houver, do `report.json` da execução. Comando: `node <skill>/scripts/qa-cobertura.mjs cypress/e2e/apis --report cypress/logs/report.json` (o `--report` é opcional; sem ele, nada aparece como aprovado). Por padrão o HTML vai para a pasta de estado não versionada `.agents/state/qa-api/cobertura/apis/<recurso>/cobertura.html` — não commitar; usar `--out` para escolher outro caminho. O relatório mostra declarada, aprovada, falhou e lacuna; ele não decide a força do oráculo nem marca algo como aprovado sem execução real.
 10. Em escopo pequeno, apresentar inventário e matriz detalhada no fechamento. Em escopo grande e com escrita autorizada, persistir a matriz em Markdown no projeto consumidor e gerar o relatório HTML de cobertura, apresentando no fechamento o resumo, o caminho do arquivo e todos os bloqueios ou pendências. Em revisão somente leitura, não criar arquivo: fornecer o detalhamento na resposta ou no formato solicitado.

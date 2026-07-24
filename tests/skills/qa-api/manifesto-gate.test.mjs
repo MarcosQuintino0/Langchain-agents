@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { validarManifesto } from "../../../skills/qa-api/scripts/cobertura/manifesto.mjs";
-import { lerGraph, cruzarComManifesto } from "../../../skills/qa-api/scripts/cobertura/inventario.mjs";
 import { validateSuite } from "../../../skills/qa-api/scripts/validar-suite-gerada.mjs";
 
 // Endpoint que contabiliza as 12: CAT-01 esperada, CAT-02..12 em naoAplica com justificativa.
@@ -132,31 +131,4 @@ test("--exigir-manifesto: manifesto ausente reprova com QAAPI-021", (context) =>
   const r = validateSuite(semManifesto, { manifestOnly: true, requireManifest: true });
   assert.equal(r.valid, false);
   assert.ok(r.errors.some((e) => e.code === "QAAPI-021" && /ausente/.test(e.message)));
-});
-
-// ---------------------------------------------------------------------------
-// QAAPI-023: cruzamento com graph.json
-// ---------------------------------------------------------------------------
-
-test("lerGraph tolera graph vazio/desconhecido sem quebrar", (context) => {
-  const dir = mkdtempSync(join(tmpdir(), "qa-api-graph-"));
-  context.after(() => rmSync(dir, { recursive: true, force: true }));
-  const vazio = join(dir, "graph.json");
-  writeFileSync(vazio, JSON.stringify({ nodes: [], edges: [] }), "utf8");
-  const g = lerGraph(vazio);
-  assert.equal(g.existe, true);
-  assert.equal(g.reconhecido, false);
-  assert.equal(lerGraph(join(dir, "inexistente.json")).existe, false);
-});
-
-test("cruzarComManifesto avisa sobre rota fora do manifesto e endpoint sem rota", () => {
-  const rotas = [
-    { method: "GET", path: "/x" },
-    { method: "POST", path: "/x" },
-  ];
-  const endpoints = ["POST /x", "DELETE /x/:id"];
-  const { warnings } = cruzarComManifesto(rotas, endpoints);
-  assert.ok(warnings.some((w) => /GET \/x/.test(w.message)), "GET /x deveria ser sinalizada");
-  assert.ok(warnings.some((w) => /DELETE \/x\/:id/.test(w.message)), "endpoint sem rota deveria avisar");
-  assert.ok(warnings.every((w) => w.code === "QAAPI-023"));
 });

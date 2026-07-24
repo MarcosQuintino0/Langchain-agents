@@ -109,6 +109,21 @@
   text-align: center;
 }
 
+.skill-credit {
+  border-top: 1px solid var(--md-default-fg-color--lighter);
+  color: var(--md-default-fg-color--light);
+  font-size: 0.82rem;
+  font-style: italic;
+  margin-top: 2.6rem;
+  padding-top: 0.9rem;
+  text-align: right;
+}
+
+.skill-credit strong {
+  color: var(--md-accent-fg-color);
+  font-style: normal;
+}
+
 /* O tema padrão do GitGraph usa rótulos de commit de 10 px e fundo semitransparente.
    Aumentar o texto e a opacidade preserva as cores sem sacrificar a leitura. */
 .mermaid .branch-label,

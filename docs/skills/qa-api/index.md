@@ -30,3 +30,6 @@ Veja também:
 - [Como usar](como-usar.md)
 - [Cobertura e oráculos](cobertura.md)
 - [Graphify](graphify.md)
+
+:material-feather: Criado e mantido por **Marcos Quintino**
+{: .skill-credit }

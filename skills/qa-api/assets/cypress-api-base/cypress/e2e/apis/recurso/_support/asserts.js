@@ -188,6 +188,11 @@ const nomeObrigatorio = (resposta) =>
     nome: "erro de validação do nome",
   }).then(() => {
     BaseAssert.erroDeCampo(resposta, ERROS.nomeObrigatorio);
+    // Reforço anti-persistência: uma criação rejeitada não pode devolver id de recurso criado.
+    // (Provar ausência total de persistência exigiria um campo único pesquisável, que este
+    // recurso ilustrativo não tem; aqui garantimos ao menos que nenhum id vazou na resposta.)
+    expect(resposta.body?.id, "criação rejeitada não deve retornar id de recurso criado").to.not
+      .exist;
   });
 
 const corpoInvalido = (resposta, nome) =>
@@ -211,7 +216,7 @@ const semPermissao = (resposta, nome) =>
     nome,
   });
 
-const listaContemRecurso = ({ resposta, id, enviado }) => {
+const listaContemRecurso = ({ resposta, id, enviado, ausenteId }) => {
   BaseAssert.status(resposta, STATUS.consulta, "listagem deve retornar o status HTTP confirmado");
   return validarSchema({
     resposta,
@@ -227,6 +232,12 @@ const listaContemRecurso = ({ resposta, id, enviado }) => {
       encontrado.descricao,
       "item listado deve manter a descrição enviada na criação",
     ).to.equal(enviado.descricao);
+    // Prova que o filtro EXCLUI: um recurso de nome diferente não pode aparecer no resultado.
+    // Sem isto, um backend que ignora o filtro e devolve tudo passaria no teste.
+    if (ausenteId !== undefined) {
+      const intruso = resposta.body.items.find((item) => item.id === ausenteId);
+      expect(intruso, "filtro exato não pode retornar recurso de nome diferente").to.not.exist;
+    }
   });
 };
 

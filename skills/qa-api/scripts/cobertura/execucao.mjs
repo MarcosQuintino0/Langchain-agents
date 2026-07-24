@@ -79,14 +79,15 @@ export function estadoDoIt(it, report) {
   const rank = { failed: 3, passed: 2, pending: 1 };
   let melhor = null;
   for (const teste of report.testes) {
-    if (
-      teste.fullTitle === titulo ||
+    // Casamento EXATO: titulo igual, ou fullTitle terminando exatamente no titulo do it
+    // (formato "describe it" do Mocha). Sem substring, para nao aprovar um teste pelo
+    // resultado de outro cujo titulo o contem (ex.: "criar usuario" x "criar usuario admin").
+    const casa =
       teste.title === titulo ||
-      teste.fullTitle.includes(titulo)
-    ) {
-      if (melhor === null || (rank[teste.state] ?? 0) > (rank[melhor] ?? 0)) {
-        melhor = teste.state;
-      }
+      teste.fullTitle === titulo ||
+      teste.fullTitle.endsWith(` ${titulo}`);
+    if (casa && (melhor === null || (rank[teste.state] ?? 0) > (rank[melhor] ?? 0))) {
+      melhor = teste.state;
     }
   }
   return melhor;

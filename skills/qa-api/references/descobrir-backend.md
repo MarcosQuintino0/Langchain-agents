@@ -10,14 +10,19 @@ Usar esta referência antes de criar ou ampliar testes e sempre que uma revisão
 - Usar Graphify para localizar arquivos, símbolos, chamadas, DTOs, validators, guards, serviços e persistência. Confirmar método, rota, campos e regras no código-fonte.
 - Sinalizar divergência entre contrato e implementação como possível defeito; não rebaixar a expectativa para acompanhar o código.
 
-## Usar o Graphify sem criar dependência artificial
+## Usar o Graphify (obrigatório por padrão)
 
-1. Procurar o mapa e o resumo já disponíveis no projeto consumidor.
-2. Conferir se o mapa corresponde ao backend atual por commit, hash, data ou comparação dos arquivos relevantes, quando essas informações existirem.
-3. Consultar a skill irmã `graphify` e seu `manifest.json` antes de instalar, atualizar ou executar o CLI.
-4. Gerar ou atualizar o mapa pelo reindex do projeto: `npm run qa:reindex` executa o Graphify na versão travada e organiza `graph.json`, `graph.html` e `backend-graph.lock.json` em `.agents/state/qa-api/`. Usar `npm run qa:reindex:check` para só validar se o mapa está atualizado, sem reindexar. Se o consumidor não tiver esse script, chamar `scripts/qa-reindex.mjs` da skill (que depende da graphify instalada); confirmar o caminho real do backend antes de rodar e nunca inventá-lo. Além de orientar a descoberta, esse `graph.json` alimenta o gate: quando presente, o `validar-suite-gerada.mjs` cruza as rotas do backend com os endpoints do manifesto (QAAPI-023) e avisa sobre rota fora do plano ou endpoint sem rota.
-5. Usar consultas e caminhos do grafo para reduzir a área de leitura, não para substituir a leitura do código.
-6. Se o mapa estiver ausente, incompleto ou desatualizado e não puder ser regenerado, continuar pela leitura direta do backend e registrar a limitação. Não bloquear todo o trabalho apenas por isso.
+O Graphify é o ponto de partida obrigatório da descoberta: um mapa estrutural (gerado por extração
+AST, sem custo de tokens) que aponta quais arquivos, símbolos, chamadas, DTOs, validators, guards,
+serviços e persistência importam para cada endpoint. Ele **estreita a leitura, não a substitui** — o
+mapa localiza; a fonte confirma. Sempre ler o backend para comprovar método, rota, campos e regras.
+
+1. Validar o mapa em cache antes de tudo, com o check determinístico (sem tokens): `npm run qa:reindex:check` no consumidor, ou `node <skill>/scripts/qa-reindex.mjs --check`.
+2. Mapa válido em cache: usá-lo, **sem regenerar**.
+3. Mapa ausente, com drift, corrompido ou desatualizado: **(re)gerar** com o reindex — `npm run qa:reindex`, ou `node <skill>/scripts/qa-reindex.mjs --backend <caminho-do-backend>`. Isso executa o Graphify na versão travada e organiza `graph.json`, `graph.html` e `backend-graph.lock.json` em `.agents/state/qa-api/`. Confirmar o caminho real do backend antes de rodar e nunca inventá-lo.
+4. Graphify não instalado: instalar a versão travada seguindo a skill irmã `graphify` e seu `manifest.json`, sob a mesma regra de instalações sob autorização do projeto; depois gerar o mapa.
+5. Usar consultas e caminhos do grafo para reduzir a área de leitura — nunca para pular a leitura do código. Não parar no que o mapa aponta: seguir do controller ao serviço, validator, middleware e repositório na própria fonte.
+6. Cair na leitura direta **apenas** quando o Graphify não puder rodar por impedimento objetivo: não instalável ou não autorizado, backend que não é um repositório Git limpo, ou backend em outro volume de disco. Nesse caso, continuar pela leitura direta do backend e registrar explicitamente a limitação. A leitura direta é fallback registrado, não a norma; não bloquear todo o trabalho apenas por isso.
 
 ## Inventariar todos os endpoints
 

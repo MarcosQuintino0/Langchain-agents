@@ -120,5 +120,17 @@ export function alertasDeIntegridade({ dir, its, manifestoAbs = [], reportPath }
     });
   }
 
+  // DINAMICO: titulos com ${...} nao casam o report (o report tem o texto ja resolvido).
+  const dinamicos = its.filter((it) => it.titulo && it.titulo.includes("${"));
+  if (dinamicos.length > 0) {
+    alertas.push({
+      codigo: "DINAMICO",
+      nivel: "aviso",
+      titulo: `${dinamicos.length} teste(s) com título dinâmico (\${...})`,
+      detalhe:
+        "títulos interpolados não casam com o report.json (que traz o texto já resolvido), então a execução desses testes não é rastreável e eles ficam como 'declarada' mesmo passando. Prefira títulos estáveis.",
+    });
+  }
+
   return { alertas };
 }

@@ -14,3 +14,6 @@ confirmado antes de serem promovidos para uma suíte.
 - reproduzir um finding registrado.
 
 Leia [Como usar](como-usar.md) antes de executar modos que possam alterar dados.
+
+:material-feather: Criado e mantido por **Marcos Quintino**
+{: .skill-credit }

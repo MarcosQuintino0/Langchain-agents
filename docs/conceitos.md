@@ -42,16 +42,9 @@ está local no próprio repositório.
 
 ## Dependência
 
-Uma skill pode precisar de outra para funcionar. Hoje a cadeia é:
-
-```mermaid
-flowchart LR
-    G[graphify] --> A[qa-api]
-    A --> F[qa-api-fuzz]
-```
-
-Se o consumidor pede `qa-api-fuzz`, o sincronizador inclui automaticamente `qa-api` e `graphify`.
-O consumidor declara apenas o que usa diretamente.
+Uma skill pode precisar de outra para funcionar. O consumidor declara apenas o que usa diretamente;
+o sincronizador resolve e instala a cadeia completa antes da skill principal. Veja o grafo de
+dependências atual em [Catálogo e dependências](catalogo-e-dependencias.md).
 
 ## Sincronizador
 

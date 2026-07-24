@@ -104,8 +104,8 @@ Dependência também influencia distribuição. Se `graphify` muda, tudo que dep
 
 ## Adicionar uma skill
 
-O procedimento completo está em [Adicionar uma nova skill](adicionar-nova-skill.md). Exemplo de
-frontend:
+O procedimento completo, com checklist, está em [Adicionar uma nova skill](adicionar-nova-skill.md).
+Aqui, o que importa para este cadastro é a entrada em `catalog.json`. Exemplo de frontend:
 
 ```json
 "qa-frontend": {
@@ -114,18 +114,8 @@ frontend:
 }
 ```
 
-Checklist mínimo:
-
-- [ ] diretório `skills/qa-frontend` existe;
-- [ ] existe `SKILL.md` válido;
-- [ ] dependências estão cadastradas;
-- [ ] arquivos exclusivos de desenvolvimento estão declarados em `distribution.exclude`;
-- [ ] nenhuma exclusão remove `SKILL.md` ou recurso necessário em runtime;
-- [ ] não há ciclo;
-- [ ] `npm run validar` passa;
-- [ ] `npm test` passa;
-- [ ] documentação humana foi criada em `docs/skills/qa-frontend/` e adicionada ao `mkdocs.yml` da raiz;
-- [ ] `npm run docs:build` passa em modo estrito.
+Declare `dependencies` somente quando a skill realmente não funcionar sem a outra; o sincronizador
+rejeita nome inexistente e ciclo.
 
 ## Exemplos de erro detectado
 

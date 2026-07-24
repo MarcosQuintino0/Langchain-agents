@@ -9,6 +9,26 @@ import { escaparHtml } from "./comum.mjs";
 const ESTADOS = {
   aprovada: { sym: "✓", classe: "ap", rotulo: "aprovada" },
   declarada: { sym: "◑", classe: "de", rotulo: "declarada" },
+  falhou: { sym: "✗", classe: "fa", rotulo: "falhou" },
+  lacuna: { sym: "✕", classe: "la", rotulo: "lacuna" },
+  na: { sym: "–", classe: "na", rotulo: "não se aplica" },
+  vazio: { sym: "·", classe: "none", rotulo: "não esperada" },
+};
+
+// Visao de COBERTURA da matriz: aprovada e declarada colapsam em "coberta" (tem teste).
+// A execucao (passou/falhou por teste) vive nos tiles e na lista "Testes declarados"; a matriz
+// so responde "tem teste, quebrou, falta, ou nao se aplica".
+const MATRIZ_ESTADO = {
+  aprovada: "coberta",
+  declarada: "coberta",
+  falhou: "falhou",
+  lacuna: "lacuna",
+  na: "na",
+  vazio: "vazio",
+};
+const CHIP_MATRIZ = {
+  coberta: { sym: "✓", classe: "cob", rotulo: "coberta" },
+  falhou: { sym: "✗", classe: "fa", rotulo: "falhou" },
   lacuna: { sym: "✕", classe: "la", rotulo: "lacuna" },
   na: { sym: "–", classe: "na", rotulo: "não se aplica" },
   vazio: { sym: "·", classe: "none", rotulo: "não esperada" },
@@ -122,7 +142,8 @@ export function gerarHtml(model) {
       const ancora = ancoraEndpoint(linha.endpoint);
       const celulas = linha.celulas
         .map((celula) => {
-          const estado = ESTADOS[celula.estado] ?? ESTADOS.vazio;
+          const chave = MATRIZ_ESTADO[celula.estado] ?? "vazio";
+          const estado = CHIP_MATRIZ[chave];
           const detalhe = detalheCelula(celula) || `${celula.cat} — ${estado.rotulo}`;
           const alvo = celula.its.length > 0 ? ` href="#${ancora}"` : "";
           const tag = alvo ? "a" : "span";
@@ -130,8 +151,10 @@ export function gerarHtml(model) {
         })
         .join("");
       const rl = linha.resumoLinha;
-      const classeResumo = rl.esperadas === 0 ? "" : rl.aprovadas === rl.esperadas ? "ok" : rl.lacunas > 0 ? "crit" : "warn";
-      const resumoCelula = `<td class="rowsum ${classeResumo}">${rl.aprovadas}/${rl.esperadas}</td>`;
+      const cobertas = rl.esperadas - rl.lacunas;
+      const classeResumo =
+        rl.esperadas === 0 ? "" : rl.falhas > 0 ? "crit" : cobertas === rl.esperadas ? "ok" : "warn";
+      const resumoCelula = `<td class="rowsum ${classeResumo}">${cobertas}/${rl.esperadas}</td>`;
       return `<tr><td class="ep"><a href="#${ancora}">${escaparHtml(linha.endpoint)}</a>${recurso}</td>${celulas}${resumoCelula}</tr>`;
     })
     .join("\n");
@@ -209,7 +232,11 @@ export function gerarHtml(model) {
   if (resumo.tagsForaDoManifesto > 0) {
     caixas.push(["warn", "⚠", `<b>${resumo.tagsForaDoManifesto} tag(s) fora do manifesto</b> — possível tag errada ou manifesto desatualizado.`]);
   }
-  if (resumo.semTag === 0 && resumo.tagsForaDoManifesto === 0 && resumo.temManifesto && integridade.length === 0) {
+  const naoAplicaTestado = alertas.naoAplicaTestado?.length ?? 0;
+  if (naoAplicaTestado > 0) {
+    caixas.push(["warn", "⚠", `<b>${naoAplicaTestado} teste(s) em categoria declarada <code>naoAplica</code></b> — contradição: testou algo que o manifesto diz não se aplicar. Reconcilie o manifesto (mover a categoria para <code>cats</code>) ou remova o teste.`]);
+  }
+  if (resumo.semTag === 0 && resumo.tagsForaDoManifesto === 0 && naoAplicaTestado === 0 && resumo.temManifesto && integridade.length === 0) {
     caixas.push(["good", "✓", `<b>0 its sem tag</b>, <b>0 tags fora do manifesto</b> e sem alertas de integridade — rastreabilidade íntegra.`]);
   }
   const caixasHtml = caixas
@@ -339,10 +366,12 @@ export function gerarHtml(model) {
   .chip{width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;border:1px solid transparent;cursor:help;text-decoration:none;}
   .chip.ap{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-br);}
   .chip.de{background:var(--warn-bg);color:var(--warn);border-color:var(--warn-br);}
+  .chip.cob{background:var(--ok-bg);color:var(--ok);border-color:var(--ok-br);}
+  .chip.fa{background:var(--crit);color:#fff;border-color:var(--crit);}
   .chip.la{background:var(--crit-bg);color:var(--crit);border-color:var(--crit-br);}
   .chip.na{background:var(--na-bg);color:var(--na);border-color:var(--na-br);}
   .chip.none{color:var(--border);}
-  .legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:12px;font-size:12.5px;color:var(--ink-2);}
+  .legend{display:flex;flex-wrap:wrap;gap:16px;margin:2px 0 12px;font-size:12.5px;color:var(--ink-2);}
   .legend .it{display:flex;align-items:center;gap:7px;}
   .cats{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;}
   .catcard{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
@@ -394,9 +423,11 @@ export function gerarHtml(model) {
   </header>
 
   <div class="note"><span>⚠️</span><div>
-    <b>Declarada não é aprovada.</b> A tag declara o que o teste pretende cobrir; uma célula só fica
-    <b style="color:var(--ok)">verde</b> com execução real que passou. Este relatório mostra presença e execução —
-    não julga a força do oráculo. Um teste que <b style="color:var(--crit)">falhou</b> pode revelar um defeito do produto: investigar, não mascarar.
+    <b>A matriz é o mapa de cobertura, não de aprovação.</b> Uma célula
+    <b style="color:var(--ok)">verde</b> significa que <b>existe teste</b> para a categoria — não que ele passou.
+    A execução real está nos números do topo (<b>aprovadas × declaradas × falharam</b>) e na lista
+    <b>Testes declarados</b>. Uma célula <b style="color:var(--crit)">vermelha ✗</b> marca uma categoria com teste
+    que <b>falhou</b> — possível defeito do produto: investigar, não mascarar.
   </div></div>
 
   ${integridadeHtml}
@@ -409,15 +440,15 @@ export function gerarHtml(model) {
   <div class="barleg">${barleg}</div>
 
   <h2>Matriz endpoint × categoria</h2>
-  <p class="h2sub">Passe o mouse numa célula para ver o status; clique para ir aos testes do endpoint. A última coluna mostra aprovadas/esperadas.</p>
-  <div class="scroll"><table class="matrix"><thead><tr><th class="ep">Endpoint</th>${cabecalhoCats}<th class="sum">✓/esp.</th></tr></thead><tbody>${corpo}</tbody></table></div>
+  <p class="h2sub">Cobertura por categoria: tem teste, quebrou, falta ou não se aplica. A última coluna mostra categorias com teste / esperadas. Clique numa célula para ir aos testes do endpoint.</p>
   <div class="legend">
-    <span class="it"><span class="chip ap">✓</span> aprovada (passou)</span>
-    <span class="it"><span class="chip de">◑</span> declarada (sem verde)</span>
+    <span class="it"><span class="chip cob">✓</span> coberta (tem teste)</span>
+    <span class="it"><span class="chip fa">✗</span> falhou (teste quebrou)</span>
     <span class="it"><span class="chip la">✕</span> lacuna (sem teste)</span>
     <span class="it"><span class="chip na">–</span> não se aplica</span>
     <span class="it"><span class="chip none">·</span> não esperada</span>
   </div>
+  <div class="scroll"><table class="matrix"><thead><tr><th class="ep">Endpoint</th>${cabecalhoCats}<th class="sum" title="categorias com teste / esperadas">cob./esp.</th></tr></thead><tbody>${corpo}</tbody></table></div>
 
   <h2>O que é cada categoria</h2>
   <p class="h2sub">O catálogo aplicado a cada endpoint. A coluna da matriz usa o número; aqui está o significado.</p>
