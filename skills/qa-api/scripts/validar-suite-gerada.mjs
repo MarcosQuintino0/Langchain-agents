@@ -16,6 +16,9 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { caminhoManifesto, validarManifesto } from "./cobertura/manifesto.mjs";
+import { cruzarComManifesto, lerGraph } from "./cobertura/inventario.mjs";
+
 const DEFAULT_BASE_SPECS = Object.freeze([
   "crud.cy.js",
   "validacoes.cy.js",
@@ -74,11 +77,20 @@ Opcoes:
   --sub-dominios                    Exigir os specs-base dentro de cada subpasta de
                                     sub-dominio (recurso grande e composto). O gate
                                     tambem detecta esse layout automaticamente.
+  --exigir-manifesto                Falhar se _support/cobertura.json nao existir.
+  --so-manifesto                    Validar apenas o manifesto (gabarito), sem exigir
+                                    specs. Use na fase de planejamento, antes dos testes.
+  --manifesto-estrito               Exigir que cada justificativa de naoAplica cite
+                                    evidencia (arquivo, linha, CAT ou endpoint).
+  --graph=<arquivo>                 graph.json do Graphify para cruzar com o manifesto
+                                    (QAAPI-023). Padrao: busca em .agents/state/qa-api/.
+  --sem-graph                       Nao cruzar com o graph.json.
   --json                            Emitir somente JSON.
   --ajuda                           Mostrar esta ajuda.
 
-Exemplo:
-  node validar-suite-gerada.mjs cypress/e2e/apis/pedidos`;
+Exemplos:
+  node validar-suite-gerada.mjs cypress/e2e/apis/pedidos
+  node validar-suite-gerada.mjs cypress/e2e/apis/pedidos --so-manifesto`;
 
 function normalizePath(path) {
   return path.replaceAll("\\", "/");
@@ -495,6 +507,11 @@ export function parseArguments(argv) {
     baseSpecs: [...DEFAULT_BASE_SPECS],
     allowOperationSpecs: false,
     subdomains: false,
+    requireManifest: false,
+    manifestOnly: false,
+    manifestStrict: false,
+    graph: undefined,
+    skipGraph: false,
     json: false,
     help: false,
     directory: undefined,
@@ -511,6 +528,17 @@ export function parseArguments(argv) {
       options.allowOperationSpecs = true;
     } else if (argument === "--sub-dominios") {
       options.subdomains = true;
+    } else if (argument === "--exigir-manifesto") {
+      options.requireManifest = true;
+    } else if (argument === "--so-manifesto") {
+      options.manifestOnly = true;
+      options.requireManifest = true;
+    } else if (argument === "--manifesto-estrito") {
+      options.manifestStrict = true;
+    } else if (argument === "--sem-graph") {
+      options.skipGraph = true;
+    } else if (argument.startsWith("--graph=")) {
+      options.graph = argument.slice("--graph=".length);
     } else if (argument.startsWith("--specs-base=")) {
       options.baseSpecs = parseBaseSpecs(argument.slice("--specs-base=".length));
     } else if (argument.startsWith("-")) {
@@ -868,16 +896,106 @@ function isEmptyTestCallback(argument) {
   );
 }
 
+// Sobe a partir de `root` procurando o graph.json do Graphify em .agents/state/qa-api/.
+function descobrirGraph(root, explicito) {
+  if (explicito) return existsSync(explicito) ? explicito : undefined;
+  let atual = resolve(root);
+  for (let nivel = 0; nivel < 8; nivel += 1) {
+    for (const rel of [
+      join(".agents", "state", "qa-api", "graph.json"),
+      join(".agents", "state", "qa-api", "graphify-out", "graph.json"),
+    ]) {
+      const candidato = join(atual, rel);
+      if (existsSync(candidato)) return candidato;
+    }
+    const pai = dirname(atual);
+    if (pai === atual) break;
+    atual = pai;
+  }
+  return undefined;
+}
+
+// Valida o manifesto (gabarito) do recurso: QAAPI-021/022/024 e o cruzamento QAAPI-023.
+function validarGabarito(root, options, errors, warnings) {
+  const manifestoPath = caminhoManifesto(root);
+  const rel = normalizePath(relative(root, manifestoPath));
+  if (!existsSync(manifestoPath)) {
+    if (options.requireManifest) {
+      addError(
+        errors,
+        "QAAPI-021",
+        "manifesto _support/cobertura.json ausente (e o gabarito da cobertura)",
+        rel,
+      );
+    }
+    return;
+  }
+  const rawText = readFileSync(manifestoPath, "utf8");
+  let dados;
+  try {
+    dados = JSON.parse(rawText);
+  } catch (error) {
+    addError(errors, "QAAPI-024", `manifesto com JSON invalido: ${error.message}`, rel);
+    return;
+  }
+  const resultado = validarManifesto(dados, {
+    arquivo: rel,
+    rawText,
+    estrito: options.manifestStrict ?? false,
+  });
+  for (const erro of resultado.errors) errors.push(erro);
+
+  // QAAPI-023: cruzamento com o inventario do backend (somente aviso).
+  if (options.skipGraph) return;
+  const graphPath = descobrirGraph(root, options.graph);
+  if (!graphPath) return; // sem mapa, check pulado silenciosamente
+  const graph = lerGraph(graphPath);
+  const graphRel = normalizePath(relative(root, graphPath));
+  if (!graph.reconhecido) {
+    warnings.push({
+      code: "QAAPI-023",
+      message: `graph.json presente mas ${graph.motivo ?? "sem rotas reconheciveis"}; cruzamento pulado`,
+      file: graphRel,
+    });
+    return;
+  }
+  const endpoints = Array.isArray(dados.endpoints)
+    ? dados.endpoints.map((item) => item?.endpoint).filter((item) => typeof item === "string")
+    : [];
+  const cruz = cruzarComManifesto(graph.rotas, endpoints, { arquivo: graphRel });
+  for (const aviso of cruz.warnings) warnings.push(aviso);
+}
+
 export function validateSuite(directory, options = {}) {
   const root = resolve(directory);
   const baseSpecs = options.baseSpecs ?? DEFAULT_BASE_SPECS;
   const allowOperationSpecs = options.allowOperationSpecs ?? false;
   const subdomainsRequested = options.subdomains ?? false;
   const errors = [];
+  const warnings = [];
 
   if (!existsSync(root) || !statSync(root).isDirectory()) {
     addError(errors, "QAAPI-001", "diretorio do recurso nao existe", normalizePath(root));
-    return { valid: false, root: normalizePath(root), files: 0, specs: 0, errors };
+    return { valid: false, root: normalizePath(root), files: 0, specs: 0, errors, warnings };
+  }
+
+  // Modo gabarito: valida apenas o manifesto, sem exigir specs (fase de planejamento).
+  if (options.manifestOnly) {
+    validarGabarito(root, options, errors, warnings);
+    errors.sort((left, right) =>
+      `${left.file ?? ""}:${left.line ?? 0}:${left.code}`.localeCompare(
+        `${right.file ?? ""}:${right.line ?? 0}:${right.code}`,
+      ),
+    );
+    return {
+      valid: errors.length === 0,
+      root: normalizePath(root),
+      files: 0,
+      specs: 0,
+      errors,
+      warnings,
+      manifestOnly: true,
+    };
   }
 
   const files = filesUnder(root);
@@ -1183,6 +1301,9 @@ export function validateSuite(directory, options = {}) {
     }
   }
 
+  // Gate do manifesto (gabarito): valida sempre que existir; opcionalmente exige que exista.
+  validarGabarito(root, options, errors, warnings);
+
   errors.sort((left, right) =>
     `${left.file ?? ""}:${left.line ?? 0}:${left.code}`.localeCompare(
       `${right.file ?? ""}:${right.line ?? 0}:${right.code}`,
@@ -1195,21 +1316,32 @@ export function validateSuite(directory, options = {}) {
     files: files.length,
     specs: specs.length,
     errors,
+    warnings,
   };
 }
 
 export function formatHuman(result) {
+  const warnings = result.warnings ?? [];
+  const avisos = warnings.map(({ code, message, file }) => {
+    const location = file === undefined ? "" : ` ${file}`;
+    return `AVISO [${code}]${location} - ${message}`;
+  });
+
   if (result.valid) {
-    return `SUITE VALIDA: ${result.root} (${result.specs} specs, ${result.files} arquivos)`;
+    const cabecalho = result.manifestOnly
+      ? `MANIFESTO VALIDO: ${result.root}`
+      : `SUITE VALIDA: ${result.root} (${result.specs} specs, ${result.files} arquivos)`;
+    return [cabecalho, ...avisos].join("\n");
   }
 
   const details = result.errors.map(({ code, message, file, line }) => {
     const location = file === undefined ? "" : ` ${file}${line === undefined ? "" : `:${line}`}`;
     return `[${code}]${location} - ${message}`;
   });
-  return [`SUITE INVALIDA: ${result.root} (${result.errors.length} erro(s))`, ...details].join(
-    "\n",
-  );
+  const cabecalho = result.manifestOnly
+    ? `MANIFESTO INVALIDO: ${result.root} (${result.errors.length} erro(s))`
+    : `SUITE INVALIDA: ${result.root} (${result.errors.length} erro(s))`;
+  return [cabecalho, ...details, ...avisos].join("\n");
 }
 
 function run(argv) {

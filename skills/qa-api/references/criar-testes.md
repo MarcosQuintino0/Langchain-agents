@@ -55,6 +55,15 @@ não julga a força do oráculo — essa revisão continua obrigatória e não �
 Não classificar cobertura pelo texto do título: o vínculo nasce da tag explícita e da assertion que
 realmente prova o alvo.
 
+Escrever o manifesto **antes** dos specs, derivado do backend: é o gabarito da cobertura. Para cada
+endpoint, contabilizar as 12 categorias — cada uma em `cats` (será testada) ou em `naoAplica` com uma
+justificativa real. O gate `node scripts/validar-suite-gerada.mjs <recurso> --so-manifesto` exige essa
+contabilidade completa (QAAPI-021), rejeita justificativa genérica (QAAPI-022) e, quando houver
+`graph.json`, cruza o plano com as rotas reais do backend (QAAPI-023). Escrever o gabarito primeiro é o
+que torna a **lacuna** confiável: ela passa a medir "planejei e não entreguei", em vez de um gabarito
+ajustado aos testes depois. O relatório final ainda acende alertas de integridade se o manifesto for
+alterado depois dos specs, se a execução estiver desatualizada ou se houver títulos de `it` repetidos.
+
 Estados de cobertura permitidos: `pendente`, `coberta`, `bloqueada` e `não se aplica`. Não combinar
 estados. Para esta skill, a camada-alvo é a API integrada por HTTP. `API integrada` significa que o Cypress envia HTTP à aplicação
 configurada e percorre roteamento, middlewares, validação, serviços e persistência reais disponíveis.

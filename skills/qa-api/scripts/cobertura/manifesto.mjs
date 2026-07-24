@@ -1,0 +1,231 @@
+// Manifesto de cobertura (_support/cobertura.json): o "gabarito" que declara, por
+// endpoint, quais categorias sao esperadas (cats) e quais nao se aplicam (naoAplica),
+// cada exclusao com justificativa.
+//
+// Duas responsabilidades:
+//   lerManifesto(dir)        -> agrega os manifestos de um diretorio para o relatorio.
+//   validarManifesto(dados)  -> nucleo dos checks QAAPI-021/022/024 usados pelo gate.
+
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, dirname, join, relative } from "node:path";
+
+import { CATS, CATS_SET } from "./catalogo.mjs";
+import { normalizarEndpoint } from "./comum.mjs";
+
+// Justificativas genericas que nao explicam nada (rejeitadas pelo QAAPI-022).
+const JUSTIFICATIVAS_GENERICAS = new Set([
+  "n/a",
+  "na",
+  "nao se aplica",
+  "não se aplica",
+  "nao aplica",
+  "não aplica",
+  "nao testado",
+  "não testado",
+  "sem teste",
+  "-",
+  "--",
+  "x",
+  "?",
+]);
+
+const JUSTIFICATIVA_MINIMA = 12; // caracteres uteis
+const NOME_MANIFESTO = "cobertura.json";
+
+// ---------------------------------------------------------------------------
+// Leitura para o relatorio
+// ---------------------------------------------------------------------------
+
+// Agrega todos os **/_support/cobertura.json sob `dir` num mapa endpoint -> esperado.
+// Cada valor tem cats (Set), naoAplica (Map cat->justificativa) e recurso.
+export function lerManifesto(dir) {
+  const arquivos = [];
+  const visitar = (diretorio) => {
+    let entradas;
+    try {
+      entradas = readdirSync(diretorio, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entrada of entradas) {
+      const caminho = join(diretorio, entrada.name);
+      if (entrada.isDirectory()) {
+        if (entrada.name === "node_modules" || entrada.name === ".git") continue;
+        visitar(caminho);
+      } else if (
+        entrada.isFile() &&
+        entrada.name === NOME_MANIFESTO &&
+        basename(dirname(caminho)) === "_support"
+      ) {
+        arquivos.push(caminho);
+      }
+    }
+  };
+  visitar(dir);
+
+  const endpoints = new Map();
+  for (const arquivo of arquivos) {
+    let dados;
+    try {
+      dados = JSON.parse(readFileSync(arquivo, "utf8"));
+    } catch {
+      continue;
+    }
+    const recurso = typeof dados.recurso === "string" ? dados.recurso : undefined;
+    const lista = Array.isArray(dados.endpoints) ? dados.endpoints : [];
+    for (const item of lista) {
+      if (!item || typeof item.endpoint !== "string") continue;
+      const chave = normalizarEndpoint(item.endpoint);
+      if (!endpoints.has(chave)) {
+        endpoints.set(chave, {
+          endpoint: chave,
+          cats: new Set(),
+          naoAplica: new Map(),
+          recurso,
+        });
+      }
+      const alvo = endpoints.get(chave);
+      if (recurso && !alvo.recurso) alvo.recurso = recurso;
+      for (const cat of Array.isArray(item.cats) ? item.cats : []) {
+        if (typeof cat === "string" && CATS_SET.has(cat)) alvo.cats.add(cat);
+      }
+      const naoAplica =
+        item.naoAplica && typeof item.naoAplica === "object" ? item.naoAplica : {};
+      for (const [cat, justificativa] of Object.entries(naoAplica)) {
+        if (CATS_SET.has(cat)) alvo.naoAplica.set(cat, String(justificativa));
+      }
+    }
+  }
+
+  return {
+    encontrados: arquivos.length,
+    arquivos: arquivos.map((caminho) => relative(dir, caminho).replaceAll("\\", "/")),
+    endpoints,
+  };
+}
+
+// Localiza o manifesto de um recurso: <root>/_support/cobertura.json.
+export function caminhoManifesto(root) {
+  return join(root, "_support", NOME_MANIFESTO);
+}
+
+// ---------------------------------------------------------------------------
+// Validacao (gate)
+// ---------------------------------------------------------------------------
+
+function justificativaFraca(texto) {
+  const limpo = String(texto ?? "").trim();
+  if (limpo === "") return true;
+  if (JUSTIFICATIVAS_GENERICAS.has(limpo.toLowerCase())) return true;
+  return limpo.replace(/\s+/g, " ").length < JUSTIFICATIVA_MINIMA;
+}
+
+function citaEvidencia(texto) {
+  return /[\w.-]+\.(?:ts|js|mjs|cjs)(?::\d+)?|linha\s+\d+|CAT-\d{2}|GET |POST |PATCH |PUT |DELETE /i.test(
+    String(texto),
+  );
+}
+
+// Valida um objeto de manifesto ja parseado. Devolve { errors: [{code,message,file?,line?}] }.
+// Checks:
+//   QAAPI-024  sanidade de formato (recurso, endpoints, ids de CAT, unicidade).
+//   QAAPI-021  contabilidade: cats uniao naoAplica cobre as 12; intersecao vazia.
+//   QAAPI-022  justificativa de naoAplica real (nao vazia, nao generica); estrito exige evidencia.
+export function validarManifesto(dados, { arquivo, rawText, estrito = false } = {}) {
+  const errors = [];
+  const add = (code, message, line) =>
+    errors.push({ code, message, ...(arquivo ? { file: arquivo } : {}), ...(line ? { line } : {}) });
+  const linhaDe = (trecho) => {
+    if (!rawText) return undefined;
+    const indice = rawText.indexOf(trecho);
+    return indice < 0 ? undefined : rawText.slice(0, indice).split(/\r?\n/).length;
+  };
+
+  if (typeof dados?.recurso !== "string" || dados.recurso.trim() === "") {
+    add("QAAPI-024", 'manifesto sem campo "recurso" (string nao vazia)');
+  }
+  const lista = Array.isArray(dados?.endpoints) ? dados.endpoints : null;
+  if (!lista) {
+    add("QAAPI-024", 'manifesto sem lista "endpoints"');
+    return { errors };
+  }
+  if (lista.length === 0) {
+    add("QAAPI-024", "manifesto sem nenhum endpoint");
+  }
+
+  const vistos = new Set();
+  for (const item of lista) {
+    if (!item || typeof item.endpoint !== "string" || item.endpoint.trim() === "") {
+      add("QAAPI-024", 'entrada de endpoint sem campo "endpoint" (string)');
+      continue;
+    }
+    const chave = normalizarEndpoint(item.endpoint);
+    const linha = linhaDe(`"${item.endpoint}"`);
+    if (item.endpoint !== chave) {
+      add("QAAPI-024", `endpoint fora da forma canonica "${chave}": ${JSON.stringify(item.endpoint)}`, linha);
+    }
+    if (vistos.has(chave)) {
+      add("QAAPI-024", `endpoint duplicado: ${chave}`, linha);
+    }
+    vistos.add(chave);
+
+    const catsBrutas = Array.isArray(item.cats) ? item.cats : [];
+    const naoAplica =
+      item.naoAplica && typeof item.naoAplica === "object" && !Array.isArray(item.naoAplica)
+        ? item.naoAplica
+        : {};
+
+    for (const cat of catsBrutas) {
+      if (typeof cat !== "string" || !CATS_SET.has(cat)) {
+        add("QAAPI-024", `cat invalida em ${chave}: ${JSON.stringify(cat)} (use CAT-01..CAT-12)`, linha);
+      }
+    }
+    for (const cat of Object.keys(naoAplica)) {
+      if (!CATS_SET.has(cat)) {
+        add("QAAPI-024", `naoAplica com id invalido em ${chave}: ${cat} (use CAT-01..CAT-12)`, linha);
+      }
+    }
+
+    const cats = catsBrutas.filter((cat) => CATS_SET.has(cat));
+    const naKeys = Object.keys(naoAplica).filter((cat) => CATS_SET.has(cat));
+
+    // QAAPI-021: contabilidade das 12.
+    const conflito = cats.filter((cat) => naKeys.includes(cat));
+    if (conflito.length > 0) {
+      add(
+        "QAAPI-021",
+        `categoria(s) ao mesmo tempo esperada e nao-aplicavel em ${chave}: ${conflito.join(", ")}`,
+        linha,
+      );
+    }
+    const contabilizadas = new Set([...cats, ...naKeys]);
+    const faltando = CATS.filter((cat) => !contabilizadas.has(cat));
+    if (faltando.length > 0) {
+      add(
+        "QAAPI-021",
+        `categoria(s) nao contabilizada(s) em ${chave}: ${faltando.join(", ")} — declare em "cats" (vai testar) ou em "naoAplica" (com justificativa)`,
+        linha,
+      );
+    }
+
+    // QAAPI-022: justificativa real de cada naoAplica.
+    for (const cat of naKeys) {
+      const justificativa = naoAplica[cat];
+      if (justificativaFraca(justificativa)) {
+        add(
+          "QAAPI-022",
+          `justificativa fraca de naoAplica em ${chave} ${cat}: explique por que a categoria nao se aplica a este endpoint`,
+          linha,
+        );
+      } else if (estrito && !citaEvidencia(justificativa)) {
+        add(
+          "QAAPI-022",
+          `modo estrito: justificativa de ${chave} ${cat} deve citar evidencia (arquivo, linha, CAT ou endpoint relacionado)`,
+          linha,
+        );
+      }
+    }
+  }
+
+  return { errors };
+}

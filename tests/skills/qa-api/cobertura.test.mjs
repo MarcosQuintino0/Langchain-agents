@@ -267,6 +267,23 @@ test("gerarHtml traz glossario das categorias, chips na matriz e status de falha
   assert.match(html, /Declarada não é aprovada/);
 });
 
+test("gerarHtml v2: proveniência, justificativas, coluna-resumo e âncoras", (context) => {
+  const { root, reportPath } = fixture(context);
+
+  const html = gerarHtml(analisar(root, { reportPath }));
+
+  // Proveniência: de onde vieram os dados.
+  assert.match(html, /Gerado por/);
+  // Seção de justificativas de naoAplica (fixture exclui CAT-12).
+  assert.match(html, /Não se aplica — justificativas/);
+  assert.match(html, /nao recebe arquivo/);
+  // Coluna-resumo por linha (aprovadas/esperadas).
+  assert.match(html, /class="rowsum/);
+  // Âncoras ligando célula da matriz ao card do endpoint.
+  assert.match(html, /id="ep-/);
+  assert.match(html, /href="#ep-/);
+});
+
 test("sem manifesto o relatorio ainda sai e avisa no topo", (context) => {
   const root = createTemporarySuite();
   context.after(() => rmSync(root, { recursive: true, force: true }));
@@ -306,6 +323,7 @@ test("CLI --json retorna os contadores corretos, sem e com --report", (context) 
     falhas: 0,
     semTag: 1,
     tagsForaDoManifesto: 0,
+    integridade: 0,
   });
 
   const outFile = join(root, "cobertura.html");

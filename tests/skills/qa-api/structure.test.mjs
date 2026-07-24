@@ -40,6 +40,7 @@ test("SKILL.md mantém metadata mínima e roteia as referências diretamente", (
   const references = filesUnder("references").filter((path) => path.endsWith(".md")).sort();
   assert.deepEqual(references, [
     "references/analisar-execucao.md",
+    "references/auditar-cobertura.md",
     "references/catalogo-de-testes.md",
     "references/criar-testes.md",
     "references/descobrir-backend.md",
@@ -229,7 +230,16 @@ test("estrutura da fase 2.1 exclui o motor v3, evals e documentação interna", 
     assert.equal(existsSync(join(skillRoot, path)), false, `${path} não deve existir na fase 2.1`);
   }
 
-  assert.deepEqual(filesUnder("scripts"), [
+  assert.deepEqual(filesUnder("scripts").sort(), [
+    "scripts/cobertura/catalogo.mjs",
+    "scripts/cobertura/comum.mjs",
+    "scripts/cobertura/execucao.mjs",
+    "scripts/cobertura/html.mjs",
+    "scripts/cobertura/integridade.mjs",
+    "scripts/cobertura/inventario.mjs",
+    "scripts/cobertura/manifesto.mjs",
+    "scripts/cobertura/matriz.mjs",
+    "scripts/cobertura/tags.mjs",
     "scripts/qa-cobertura.mjs",
     "scripts/qa-reindex.mjs",
     "scripts/validar-suite-gerada.mjs",

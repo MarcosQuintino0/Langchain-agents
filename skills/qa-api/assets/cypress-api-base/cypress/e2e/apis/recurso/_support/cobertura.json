@@ -1,15 +1,79 @@
 {
   "recurso": "recurso",
   "endpoints": [
-    { "endpoint": "POST /recursos", "cats": ["CAT-01", "CAT-02"] },
-    { "endpoint": "GET /recursos", "cats": ["CAT-10"] },
+    {
+      "endpoint": "POST /recursos",
+      "cats": ["CAT-01", "CAT-02", "CAT-03", "CAT-04", "CAT-05", "CAT-08", "CAT-09"],
+      "naoAplica": {
+        "CAT-06": "criação não endereça recurso alvo pelo path nem exige relacionamento na entrada",
+        "CAT-07": "recurso ilustrativo sem regra de transição ou unicidade além da validação estrutural",
+        "CAT-10": "criação não retorna coleção",
+        "CAT-11": "sem chave de idempotência; cada POST cria um recurso distinto",
+        "CAT-12": "endpoint não recebe nem retorna arquivo"
+      }
+    },
+    {
+      "endpoint": "GET /recursos",
+      "cats": ["CAT-01", "CAT-05", "CAT-08", "CAT-10"],
+      "naoAplica": {
+        "CAT-02": "coleção sem corpo; parâmetros de query são opcionais e cobertos na listagem (CAT-10)",
+        "CAT-03": "formato dos filtros validado junto da listagem (CAT-10)",
+        "CAT-04": "limites de página e tamanho cobertos na listagem (CAT-10)",
+        "CAT-06": "coleção sem id de recurso alvo no path",
+        "CAT-07": "sem regra de negócio além de filtros (CAT-10) e isolamento (CAT-08)",
+        "CAT-09": "entrada é apenas query; sem campos controlados pelo servidor",
+        "CAT-11": "leitura sem mutação ou idempotência",
+        "CAT-12": "não retorna arquivo"
+      }
+    },
     {
       "endpoint": "GET /recursos/:id",
-      "cats": ["CAT-08"],
-      "naoAplica": { "CAT-12": "endpoint não devolve arquivo" }
+      "cats": ["CAT-01", "CAT-03", "CAT-06", "CAT-08"],
+      "naoAplica": {
+        "CAT-02": "sem corpo; único parâmetro é o path id (formato em CAT-03, ausência em CAT-06)",
+        "CAT-04": "sem limites de entrada",
+        "CAT-05": "GET sem corpo; sem content-type ou método com partição própria relevante",
+        "CAT-07": "leitura sem regra de negócio",
+        "CAT-09": "sem campos controlados na entrada",
+        "CAT-10": "retorna um recurso único, não uma coleção",
+        "CAT-11": "leitura sem mutação",
+        "CAT-12": "endpoint não devolve arquivo"
+      }
     },
-    { "endpoint": "PATCH /recursos/:id", "cats": ["CAT-01", "CAT-02", "CAT-05", "CAT-08"] },
-    { "endpoint": "DELETE /recursos/:id", "cats": ["CAT-01"] },
-    { "endpoint": "POST /recursos/:id/arquivos", "cats": ["CAT-12"] }
+    {
+      "endpoint": "PATCH /recursos/:id",
+      "cats": ["CAT-01", "CAT-02", "CAT-03", "CAT-04", "CAT-05", "CAT-06", "CAT-08", "CAT-09"],
+      "naoAplica": {
+        "CAT-07": "recurso ilustrativo sem transição de estado além da validação estrutural",
+        "CAT-10": "atualização de recurso único, não retorna coleção",
+        "CAT-11": "sem chave de idempotência; atualização repetida recai em recurso inexistente (CAT-06)",
+        "CAT-12": "não recebe nem retorna arquivo"
+      }
+    },
+    {
+      "endpoint": "DELETE /recursos/:id",
+      "cats": ["CAT-01", "CAT-03", "CAT-06", "CAT-08"],
+      "naoAplica": {
+        "CAT-02": "sem corpo; parâmetro de path (formato em CAT-03, ausência em CAT-06)",
+        "CAT-04": "sem limites de entrada",
+        "CAT-05": "DELETE sem corpo; sem content-type relevante",
+        "CAT-07": "exclusão sem regra de transição neste recurso ilustrativo",
+        "CAT-09": "sem campos controlados na entrada",
+        "CAT-10": "não retorna coleção",
+        "CAT-11": "exclusão sem chave de idempotência; repetição recai em recurso inexistente (CAT-06)",
+        "CAT-12": "exclusão não transporta arquivo"
+      }
+    },
+    {
+      "endpoint": "POST /recursos/:id/arquivos",
+      "cats": ["CAT-01", "CAT-03", "CAT-04", "CAT-05", "CAT-06", "CAT-08", "CAT-12"],
+      "naoAplica": {
+        "CAT-02": "entrada multipart de arquivo único; ausência de arquivo coberta em CAT-12",
+        "CAT-07": "sem regra de transição neste recurso ilustrativo",
+        "CAT-09": "transporte multipart sem campos controlados pelo cliente",
+        "CAT-10": "não retorna coleção",
+        "CAT-11": "cada upload cria um anexo distinto; sem chave de idempotência"
+      }
+    }
   ]
 }
