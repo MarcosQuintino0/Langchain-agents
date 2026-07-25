@@ -2,6 +2,11 @@
 // endpoint, quais categorias sao esperadas (cats) e quais nao se aplicam (naoAplica),
 // cada exclusao com justificativa.
 //
+// Alem da contabilidade por categoria, o manifesto declara a superficie de ENTRADA de
+// cada endpoint ("schemaEntrada" ou "semCorpo") e as excecoes por campo ("campos"). Essa
+// dimensao e reconciliada em ./campos/, que usa o schema como denominador — aqui os
+// campos sao apenas lidos e repassados, sem interpretacao.
+//
 // Duas responsabilidades:
 //   lerManifesto(dir)        -> agrega os manifestos de um diretorio para o relatorio.
 //   validarManifesto(dados)  -> nucleo dos checks QAAPI-021/022/024 usados pelo gate.
@@ -64,6 +69,7 @@ export function lerManifesto(dir) {
   visitar(dir);
 
   const endpoints = new Map();
+  const recursos = [];
   for (const arquivo of arquivos) {
     let dados;
     try {
@@ -73,6 +79,9 @@ export function lerManifesto(dir) {
     }
     const recurso = typeof dados.recurso === "string" ? dados.recurso : undefined;
     const lista = Array.isArray(dados.endpoints) ? dados.endpoints : [];
+    // Raiz do recurso: <recurso>/_support/cobertura.json -> <recurso>. Usada para
+    // localizar o diretorio de schemas a partir do proprio recurso.
+    recursos.push({ recurso, arquivo, dirRecurso: dirname(dirname(arquivo)), itens: lista });
     for (const item of lista) {
       if (!item || typeof item.endpoint !== "string") continue;
       const chave = normalizarEndpoint(item.endpoint);
@@ -82,10 +91,20 @@ export function lerManifesto(dir) {
           cats: new Set(),
           naoAplica: new Map(),
           recurso,
+          schemaEntrada: undefined,
+          semCorpo: undefined,
+          campos: undefined,
         });
       }
       const alvo = endpoints.get(chave);
       if (recurso && !alvo.recurso) alvo.recurso = recurso;
+      if (!alvo.schemaEntrada && typeof item.schemaEntrada === "string") {
+        alvo.schemaEntrada = item.schemaEntrada;
+      }
+      if (!alvo.semCorpo && typeof item.semCorpo === "string") alvo.semCorpo = item.semCorpo;
+      if (!alvo.campos && item.campos && typeof item.campos === "object") {
+        alvo.campos = item.campos;
+      }
       for (const cat of Array.isArray(item.cats) ? item.cats : []) {
         if (typeof cat === "string" && CATS_SET.has(cat)) alvo.cats.add(cat);
       }
@@ -101,6 +120,7 @@ export function lerManifesto(dir) {
     encontrados: arquivos.length,
     arquivos: arquivos.map((caminho) => relative(dir, caminho).replaceAll("\\", "/")),
     endpoints,
+    recursos,
   };
 }
 
@@ -183,6 +203,35 @@ export function validarManifesto(dados, { arquivo, rawText, estrito = false } = 
     for (const cat of Object.keys(naoAplica)) {
       if (!CATS_SET.has(cat)) {
         add("QAAPI-024", `naoAplica com id invalido em ${chave}: ${cat} (use CAT-01..CAT-12)`, linha);
+      }
+    }
+
+    // Sanidade de formato da dimensao de campo. A reconciliacao (denominador do schema,
+    // excecoes, cobertura por tag) acontece em ./campos/; aqui so garantimos o tipo.
+    if (item.schemaEntrada !== undefined) {
+      if (typeof item.schemaEntrada !== "string" || item.schemaEntrada.trim() === "") {
+        add("QAAPI-024", `"schemaEntrada" em ${chave} deve ser uma string nao vazia`, linha);
+      }
+    }
+    if (item.semCorpo !== undefined && typeof item.semCorpo !== "string") {
+      add("QAAPI-024", `"semCorpo" em ${chave} deve ser uma string com a justificativa`, linha);
+    }
+    if (item.campos !== undefined) {
+      if (typeof item.campos !== "object" || item.campos === null || Array.isArray(item.campos)) {
+        add("QAAPI-024", `"campos" em ${chave} deve ser um objeto campo -> excecao`, linha);
+      } else {
+        for (const [campo, valor] of Object.entries(item.campos)) {
+          const formaValida =
+            typeof valor === "string" ||
+            (valor && typeof valor === "object" && !Array.isArray(valor));
+          if (!formaValida) {
+            add(
+              "QAAPI-024",
+              `excecao de campo invalida em ${chave} "${campo}": use "<estado>: <motivo>" ou um objeto por categoria`,
+              linha,
+            );
+          }
+        }
       }
     }
 

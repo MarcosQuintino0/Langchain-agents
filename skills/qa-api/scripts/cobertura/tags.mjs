@@ -1,5 +1,11 @@
 // Parser das tags de rastreabilidade declaradas nos specs, imediatamente acima de cada it:
 //   // @endpoint POST /recursos  @cat CAT-01  @alvo criacao-persistida
+//   // @endpoint POST /recursos  @cat CAT-04  @campo titulo  @alvo probe-comprimento
+//
+// A tag @campo e a PROVA da cobertura por campo: um gate estatico nao consegue deduzir do
+// corpo do teste qual campo foi exercitado, entao o autor carimba e o cruzamento com o
+// schema (denominador) vira aritmetica verificavel. Aceita mais de um campo separado por
+// virgula quando um mesmo cenario comprova todos eles.
 //
 // Fonte unica: tanto o gerador de relatorio (qa-cobertura) quanto o gate estrutural
 // (validar-suite-gerada, check QAAPI-020) leem as tags por aqui, evitando divergencia
@@ -10,6 +16,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { maskNonCode, stripComments } from "./codigo.mjs";
+import { blocosDataDriven, resolverTitulos } from "./dinamicos.mjs";
 
 // Detecta chamadas de it/test/specify (e .only/.skip) com titulo em aspa ou crase.
 // Captura o nome (grupo 1) e a aspa de abertura (grupo 2).
@@ -43,10 +50,23 @@ function lerTitulo(linhas, linhaInicial, colunaAspa, aspa) {
   return texto;
 }
 
-// Extrai endpoint, cats validas, cats invalidas e alvo de uma linha de tag.
+// Extrai endpoint, cats validas, cats invalidas, campos e alvo de uma linha de tag.
 export function parseTagString(texto) {
   const endpointMatch = /@endpoint\s+(.*?)(?=\s+@|\s*$)/.exec(texto);
   const alvoMatch = /@alvo\s+(\S+)/.exec(texto);
+  const campos = [];
+  // Aceita "@campo a", "@campo a,b" e repeticoes da tag. A forma entre aspas existe para
+  // campo cujo nome comeca com @ (discriminador "@type" de filtro polimorfico): sem ela o
+  // nome colidiria com o inicio de outra tag e o campo ficaria inexprimivel.
+  const campoRe = /@campo\s+(?:"([^"]+)"|'([^']+)'|([^\s@]+))/g;
+  let campoMatch;
+  while ((campoMatch = campoRe.exec(texto)) !== null) {
+    const bruto = campoMatch[1] ?? campoMatch[2] ?? campoMatch[3] ?? "";
+    for (const parte of bruto.split(",")) {
+      const nome = parte.trim();
+      if (nome !== "" && !campos.includes(nome)) campos.push(nome);
+    }
+  }
   const cats = [];
   const catsInvalidas = [];
   // Captura CAT- seguido de digitos (guloso) para NAO confundir CAT-010 com CAT-01.
@@ -66,8 +86,9 @@ export function parseTagString(texto) {
     endpoint,
     cats,
     catsInvalidas,
+    campos,
     alvo,
-    temTag: endpoint !== null || cats.length > 0,
+    temTag: endpoint !== null || cats.length > 0 || campos.length > 0,
   };
 }
 
@@ -79,9 +100,9 @@ function lerTagAcima(linhas, linhaDoIt) {
     if (bruto === "") continue;
     if (!bruto.startsWith("//")) break;
     const conteudo = bruto.replace(/^\/\/+\s?/, "");
-    if (/@endpoint|@cat|@alvo/.test(conteudo)) return parseTagString(conteudo);
+    if (/@endpoint|@cat|@campo|@alvo/.test(conteudo)) return parseTagString(conteudo);
   }
-  return { endpoint: null, cats: [], catsInvalidas: [], alvo: null, temTag: false };
+  return { endpoint: null, cats: [], catsInvalidas: [], campos: [], alvo: null, temTag: false };
 }
 
 // Extrai uma entrada por it REAL (nao comentado, nao dentro de string) no source.
@@ -91,6 +112,10 @@ export function extrairTags(source, arquivo = "") {
   const linhasCodigo = semComentarios.split(/\r?\n/);
   const linhasOrig = source.split(/\r?\n/);
   const entradas = [];
+  // Blocos data-driven do arquivo, calculados uma vez: um `it` com titulo template dentro de
+  // um `[...].forEach(...)` literal vira uma entrada por caso, com o titulo ja resolvido —
+  // que e o texto que o report.json realmente traz.
+  const blocos = blocosDataDriven(source);
 
   let match;
   IT_RE.lastIndex = 0;
@@ -108,15 +133,24 @@ export function extrairTags(source, arquivo = "") {
 
     const titulo = lerTitulo(linhasCodigo, linhaIndice, colunaAspa, aspa);
     const tag = lerTagAcima(linhasOrig, linhaIndice);
-    entradas.push({
+    const base = {
       arquivo,
       linha: linhaIndice + 1,
-      titulo,
       endpoint: tag.endpoint,
       cats: tag.cats,
+      campos: tag.campos ?? [],
       alvo: tag.alvo,
       semTag: !tag.temTag,
-    });
+    };
+
+    const resolvidos = resolverTitulos(titulo, source, match.index, blocos);
+    if (resolvidos) {
+      for (const resolvido of resolvidos) {
+        entradas.push({ ...base, titulo: resolvido, tituloTemplate: titulo, dataDriven: true });
+      }
+      continue;
+    }
+    entradas.push({ ...base, titulo });
   }
   return entradas;
 }

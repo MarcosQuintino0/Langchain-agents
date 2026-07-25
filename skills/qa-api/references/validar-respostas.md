@@ -91,8 +91,14 @@ Esse oráculo é complementar. Ele não encerra fluxo positivo, regra funcional,
 
 Para resposta JSON com contrato confirmado, preservar o validador equivalente do consumidor ou
 preferir `ajv`; incluir `ajv-formats` somente quando o schema declarar formatos que dependam do
-pacote. Guardar os schemas em `cypress/fixtures/schemas/<recurso>/`. Reutilizar um schema entre
-endpoints quando o formato for realmente o mesmo; não criar um arquivo por teste.
+pacote. Guardar os schemas em `cypress/fixtures/schemas/<recurso>/`: uma subpasta por recurso e o
+nome do arquivo sem repetir o recurso — `reason/entidade.schema.json`, referenciado como
+`reason/entidade`. Achatar tudo na raiz com prefixo no nome (`reason-entidade.schema.json`) não
+escala: com dezenas de APIs a pasta vira um monte indistinguível e o prefixo passa a ser a única
+pista de quem é o dono do arquivo. O gate sinaliza esse layout legado com `QAAPI-029`. Schemas
+realmente compartilhados por vários recursos, como o envelope de erro, ficam em `schemas/comum/`.
+Reutilizar um schema entre endpoints quando o formato for realmente o mesmo; não criar um arquivo
+por teste.
 
 Aplicar os oráculos nesta ordem:
 

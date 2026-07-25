@@ -26,6 +26,8 @@ Aplicar este catálogo inteiro a cada endpoint inventariado. O catálogo define 
 - Alterar um campo ou partição por vez quando a alteração puder mudar a causa da resposta.
 - Testar separadamente campos e partições com regras próprias. Só compartilhar cenário quando preparação, ação e oráculos realmente comprovarem todos eles.
 - Usar `não se aplica` somente quando a fonte ou o código provar que a capacidade não existe naquele endpoint.
+- **`CAT-02`, `CAT-03` e `CAT-04` são reconciliadas campo a campo.** O denominador são os campos do schema declarado em `schemaEntrada` (manifesto); a prova é a tag `@campo` no `it`; o que não for testado precisa de uma exceção **por campo** em `campos`. Campo sem teste e sem exceção é lacuna (`QAAPI-025`), não silêncio. Uma decisão que vale para o endpoint inteiro não dispensa os campos individualmente.
+- **Desconhecimento não fecha categoria.** Justificativa como "sem enum/formato declarado", "a entidade não declara limite" ou "a regra vive na dependência compilada" descreve o limite de quem investigou, não a inexistência da capacidade: sustenta `pendente` ou `bloqueada`, nunca `não se aplica` (`QAAPI-026`). A diferença aparece no relatório — `não se aplica` lê-se como "conferido, nada a fazer"; `bloqueada` lê-se como "não foi possível verificar".
 - Usar `bloqueada` quando a categoria se aplica, mas um impedimento objetivo impede analisar ou implementar o alvo. Se falta ambiente, credencial ou massa apenas para executar um teste já implementado, registrar o impedimento na execução, não na cobertura.
 - Manter `pendente` quando ainda faltar leitura, decisão ou implementação. Durante o planejamento, todo subcaso aplicável começa pendente.
 - Marcar `coberta` somente depois de existir teste ativo, não vazio e não ignorado, ligado ao subcaso exato e implementado para executar a ação correta, consumir a resposta real e aplicar oráculo suficiente. Reservar o alcance efetivo dessas etapas para a conclusão `exercitada`; referenciar arquivo e título do teste e registrar a execução separadamente.
@@ -62,6 +64,12 @@ implementado, manter a cobertura e registrar `impedida pelo ambiente` na execuç
 
 Ausência e `null` não são equivalentes. Não usar o teste de um campo para representar outro sem evidência de regra e implementação compartilhadas.
 
+**Não é preciso saber de antemão se o campo é obrigatório.** Quando a regra de obrigatoriedade viver
+em dependência não fornecida, omitir o campo assim mesmo e caracterizar o que a API responde: `4xx`
+com mensagem limpa significa validação presente; `5xx` ou erro cru de banco significa coluna
+obrigatória sem validação na aplicação (defeito); sucesso significa campo opcional ou com default. O
+cenário é o mesmo nos três casos, e nenhum deles exige ler a regra antes.
+
 **Como comprovar:** validar o resultado exato confirmado e, em escrita rejeitada, provar que o estado não mudou.
 
 Path ausente normalmente seleciona outra rota; path inválido pertence à categoria de entrada e transporte. A string `"null"` em query ou header só representa nulidade se o parser confirmar essa semântica.
@@ -82,7 +90,10 @@ Path ausente normalmente seleciona outra rota; path inválido pertence à catego
 
 **Como comprovar:** validar erro funcional confirmado, localização do campo quando contratada, não vazamento e ausência de alteração indevida.
 
-**Quando não se aplica:** análise completa das entradas comprova que não há restrição de tipo, formato, enum, padrão ou conjunto de valores além do próprio transporte. Se isso não puder ser confirmado, manter pendente.
+Todo campo tem tipo declarado no schema, então **sempre existe um tipo incompatível a enviar**: o
+cenário é construível sem conhecer nenhuma regra de negócio. Cobrir campo a campo, com `@campo`.
+
+**Quando não se aplica:** análise completa das entradas comprova que não há restrição de tipo, formato, enum, padrão ou conjunto de valores além do próprio transporte. Se isso não puder ser confirmado, manter pendente. Por campo, o tipo declarado no schema já basta para tornar a categoria aplicável.
 
 ## 4. Limites (`CAT-04`)
 
@@ -95,11 +106,22 @@ Path ausente normalmente seleciona outra rota; path inválido pertence à catego
 - limite inferior e superior separadamente quando ambos existirem;
 - quantidade vazia, unitária ou máxima quando produzirem comportamentos diferentes.
 
-Não inventar um tamanho “muito grande” quando nenhum limite estiver confirmado. Esse experimento pode ser complementar, mas não fecha a categoria.
+**Probe obrigatório por campo, mesmo sem limite declarado.** Quando a fronteira exata não estiver
+confirmada, ainda assim enviar um valor de magnitude agressiva no campo — comprimento muito acima do
+plausível para texto, valor extremo ou negativo para número. O probe **não** prova qual é a fronteira
+(um texto de 5000 caracteres passa longe do 256 que já deveria falhar), então ele não fecha o alvo
+`fronteira exata`, que permanece `pendente` até o limite ser confirmado. Ele prova outra coisa, e é
+por isso que é obrigatório: que a entrada extrema não produz `5xx`, não vaza erro interno de banco ou
+framework e não persiste pela metade. É esse cenário que revela estouro de coluna e validação ausente
+entre a aplicação e o banco.
 
-**Como comprovar:** validar o comportamento em cada lado da fronteira e o estado preservado para entradas rejeitadas.
+A `CAT-04` só é dispensada por campo quando o tipo não tem magnitude — `boolean`, `enum` ou `const`,
+em que o conjunto de valores permitidos já é exercitado pela `CAT-03`. Essa dispensa é automática: não
+precisa de exceção escrita.
 
-**Quando não se aplica:** análise completa das entradas comprova que nenhuma fronteira foi definida. Falta de confirmação mantém a categoria pendente.
+**Como comprovar:** validar o comportamento em cada lado da fronteira e o estado preservado para entradas rejeitadas. No probe sem fronteira confirmada, validar resposta controlada, ausência de vazamento e ausência de persistência parcial.
+
+**Quando não se aplica:** por campo, quando o tipo não possui magnitude (conjunto fechado de valores). Para campo com magnitude, a falta de limite confirmado mantém a fronteira exata `pendente` — nunca `não se aplica` — e o probe continua exigido.
 
 ## 5. Entrada e transporte inválidos (`CAT-05`)
 

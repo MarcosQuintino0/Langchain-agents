@@ -118,7 +118,7 @@ catálogo. É o índice que o relatório de cobertura (`scripts/qa-cobertura.mjs
 endpoint, o que está coberto; o validador estrutural exige `@endpoint` e `@cat`.
 
 ```js
-// @endpoint POST /service-requests  @cat CAT-04  @alvo title-limite-superior
+// @endpoint POST /service-requests  @cat CAT-04  @campo title  @alvo title-limite-superior
 it("deve rejeitar title com 121 caracteres sem criar registro", () => {
   // ...
 });
@@ -129,12 +129,35 @@ it("deve rejeitar title com 121 caracteres sem criar registro", () => {
 - `@cat` (obrigatória): a categoria do catálogo, `CAT-01` a `CAT-12`. Uma por `it` — a categoria do
   alvo principal que o teste prova. Se um cenário provar alvos de categorias diferentes, preferir um
   `it` por alvo, em vez de acumular categorias numa única tag.
-- `@alvo` (opcional): um slug curto do subcaso (campo, partição, regra), para diferenciar vários
-  `it` do mesmo `@endpoint`/`@cat`.
+- `@campo` (obrigatória em `CAT-02`, `CAT-03` e `CAT-04`): o campo de entrada exercitado, com o mesmo
+  nome do schema — `title`, `pk.id`. Aceita vários separados por vírgula quando o mesmo cenário
+  comprova todos. É a **prova** da cobertura por campo: um gate estático não consegue deduzir do
+  corpo do teste qual campo recebeu o valor inválido, então o carimbo é o que permite ao relatório
+  responder "a `CAT-04` foi feita no campo `title`?".
+- `@alvo` (opcional): um slug curto do subcaso (partição, regra), para diferenciar vários
+  `it` do mesmo `@endpoint`/`@cat`/`@campo`.
 
 A tag é índice, não oráculo: ela declara o que o teste pretende cobrir; a assertion é que prova. O
 relatório nunca marca algo como aprovado por causa da tag — só por execução real. Uma tag que não
 corresponde à ação e às assertions do `it` é um defeito de rastreabilidade.
+
+### Cobertura por campo (`@campo`)
+
+O denominador dos campos vem do schema declarado em `schemaEntrada` no manifesto — não de uma lista
+escrita à mão, que poderia omitir justamente o campo difícil. O gate cruza três listas: os campos do
+schema, as tags `@campo` dos specs e as exceções por campo do manifesto. Campo que não aparece em
+nenhuma das duas últimas é lacuna (`QAAPI-025`).
+
+```js
+// @endpoint POST /service-requests  @cat CAT-02  @campo title  @alvo omissao
+it("deve rejeitar a criacao sem title sem vazar erro do banco", () => {});
+
+// @endpoint POST /service-requests  @cat CAT-03  @campo priority  @alvo tipo-incompativel
+it("deve rejeitar priority textual onde o contrato declara inteiro", () => {});
+```
+
+Nomes compostos seguem o caminho do schema (`pk.id`). Quando o sufixo identificar um único campo, o
+gate aceita a forma curta (`@campo id` casa com `pk.id`).
 
 ## Documentação viva, AAA e comentários intencionais
 

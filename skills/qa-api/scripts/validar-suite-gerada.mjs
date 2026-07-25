@@ -4,6 +4,7 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   statSync,
 } from "node:fs";
 import {
@@ -17,8 +18,30 @@ import {
 import { fileURLToPath } from "node:url";
 
 import { canStartRegex, maskNonCode, stripComments } from "./cobertura/codigo.mjs";
-import { parseTagString } from "./cobertura/tags.mjs";
+import { parseTagString, percorrerSpecs } from "./cobertura/tags.mjs";
 import { caminhoManifesto, validarManifesto } from "./cobertura/manifesto.mjs";
+import { validarCamposDoManifesto } from "./cobertura/campos/index.mjs";
+import { validarEstrutura } from "./cobertura/estrutura.mjs";
+
+// Subpastas do recurso que contem specs — sao os sub-dominios reais em disco. _support
+// guarda infraestrutura compartilhada e nunca e um sub-dominio.
+function subDominiosEmDisco(root) {
+  const pastas = new Set();
+  let entradas;
+  try {
+    entradas = readdirSync(root, { withFileTypes: true });
+  } catch {
+    return pastas;
+  }
+  for (const entrada of entradas) {
+    if (!entrada.isDirectory() || entrada.name === "_support") continue;
+    const temSpec = filesUnder(join(root, entrada.name)).some((caminho) =>
+      caminho.endsWith(".cy.js"),
+    );
+    if (temSpec) pastas.add(entrada.name);
+  }
+  return pastas;
+}
 
 const DEFAULT_BASE_SPECS = Object.freeze([
   "crud.cy.js",
@@ -83,12 +106,22 @@ Opcoes:
                                     specs. Use na fase de planejamento, antes dos testes.
   --manifesto-estrito               Exigir que cada justificativa de naoAplica cite
                                     evidencia (arquivo, linha, CAT ou endpoint).
+  --exigir-campos                   Exigir que todo endpoint de escrita declare a
+                                    superficie de entrada ("schemaEntrada" ou "semCorpo").
+                                    Sem a flag, a ausencia so gera aviso.
+  --schemas=<dir>                   Diretorio dos schemas JSON. Padrao: procura
+                                    cypress/fixtures/schemas subindo a partir do recurso.
   --json                            Emitir somente JSON.
   --ajuda                           Mostrar esta ajuda.
 
+Cobertura por campo (QAAPI-025/026/027):
+  O denominador vem das properties do schema declarado em "schemaEntrada"; a prova vem da
+  tag "@campo" nos specs; o que nao for testado precisa de excecao por campo em "campos".
+
 Exemplos:
   node validar-suite-gerada.mjs cypress/e2e/apis/pedidos
-  node validar-suite-gerada.mjs cypress/e2e/apis/pedidos --so-manifesto`;
+  node validar-suite-gerada.mjs cypress/e2e/apis/pedidos --so-manifesto
+  node validar-suite-gerada.mjs cypress/e2e/apis/pedidos --exigir-campos`;
 
 function normalizePath(path) {
   return path.replaceAll("\\", "/");
@@ -240,7 +273,10 @@ function moduleReferences(source) {
   const patterns = [
     {
       kind: "esm-import",
-      pattern: /\bimport\s+((?:[^;"'`]|\r|\n)*?)\s+from\s+(["'])([^"']+)\2/g,
+      // A classe negada ja casa \r e \n; alternar com |\r|\n dava dois caminhos para o
+      // mesmo caractere e provocava backtracking exponencial em declaracoes longas sem
+      // "from" adiante (ex.: export const Api = { ...20 membros... }).
+      pattern: /\bimport\s+([^;"'`]*?)\s+from\s+(["'])([^"']+)\2/g,
       keyword: "import",
       build: (match) => ({
         ...importClauseBindings(match[1]),
@@ -261,7 +297,8 @@ function moduleReferences(source) {
     },
     {
       kind: "esm-reexport",
-      pattern: /\bexport\s+((?:[^;"'`]|\r|\n)*?)\s+from\s+(["'])([^"']+)\2/g,
+      // Mesma correcao de backtracking do esm-import acima.
+      pattern: /\bexport\s+([^;"'`]*?)\s+from\s+(["'])([^"']+)\2/g,
       keyword: "export",
       build: (match) => ({
         ...reexportClauseBindings(match[1]),
@@ -307,7 +344,11 @@ function relativeImports(source) {
 function resolveImportFile(importer, specifier) {
   const cleanSpecifier = specifier.split(/[?#]/, 1)[0];
   const destination = resolve(dirname(importer), cleanSpecifier);
-  const candidates = extname(destination)
+  // Modulo com ponto no nome (asserts.base, auth.api) nao tem extensao: extname devolve
+  // ".base"/".api" e o resolvedor parava ali, acusando import valido como nao resolvido.
+  // So e extensao quando for uma das extensoes JavaScript reconhecidas.
+  const temExtensaoJs = JAVASCRIPT_EXTENSIONS.has(extname(destination));
+  const candidates = temExtensaoJs
     ? [destination]
     : [
         destination,
@@ -351,6 +392,8 @@ export function parseArguments(argv) {
     requireManifest: false,
     manifestOnly: false,
     manifestStrict: false,
+    requireFields: false,
+    schemasDir: undefined,
     json: false,
     help: false,
     directory: undefined,
@@ -374,6 +417,10 @@ export function parseArguments(argv) {
       options.requireManifest = true;
     } else if (argument === "--manifesto-estrito") {
       options.manifestStrict = true;
+    } else if (argument === "--exigir-campos") {
+      options.requireFields = true;
+    } else if (argument.startsWith("--schemas=")) {
+      options.schemasDir = argument.slice("--schemas=".length);
     } else if (argument.startsWith("--specs-base=")) {
       options.baseSpecs = parseBaseSpecs(argument.slice("--specs-base=".length));
     } else if (argument.startsWith("-")) {
@@ -731,7 +778,8 @@ function isEmptyTestCallback(argument) {
   );
 }
 
-// Valida o manifesto (gabarito) do recurso: QAAPI-021/022/024.
+// Valida o manifesto (gabarito) do recurso: QAAPI-021/022/024 (categorias) e
+// QAAPI-025/026/027 (campos).
 function validarGabarito(root, options, errors) {
   const manifestoPath = caminhoManifesto(root);
   const rel = normalizePath(relative(root, manifestoPath));
@@ -760,6 +808,26 @@ function validarGabarito(root, options, errors) {
     estrito: options.manifestStrict ?? false,
   });
   for (const erro of resultado.errors) errors.push(erro);
+
+  // Dimensao de campo. Na fase de gabarito os specs ainda nao existem: sem eles, cobra
+  // apenas formato das excecoes e declaracao da superficie de entrada — nunca a cobertura
+  // por tag, que seria uma lacuna inevitavel antes de escrever os testes.
+  const its = percorrerSpecs(root);
+  const campos = validarCamposDoManifesto(dados, {
+    arquivo: rel,
+    rawText,
+    dirRecurso: root,
+    dirSchemas: options.schemasDir,
+    its,
+    verificarCobertura: its.length > 0,
+    exigir: options.requireFields ?? false,
+  });
+  for (const erro of campos.errors) errors.push(erro);
+
+  // Estrutura declarada: o mapa de sub-dominios precisa bater com as pastas reais e cada
+  // agrupamento precisa de justificativa.
+  const estrutura = validarEstrutura(dados, { pastasComSpecs: subDominiosEmDisco(root) });
+  for (const erro of estrutura.errors) errors.push({ ...erro, file: rel });
 }
 
 export function validateSuite(directory, options = {}) {
@@ -1163,7 +1231,27 @@ function run(argv) {
   return result.valid ? 0 : 1;
 }
 
-const invokedPath = process.argv[1] === undefined ? undefined : resolve(process.argv[1]);
-if (invokedPath === fileURLToPath(import.meta.url)) {
+// Execucao direta vs import. A comparacao textual de caminho falha em dois casos reais no
+// Windows: quando a skill e alcancada por junction (.claude/skills -> .agents/skills) e
+// quando a letra do drive vem com caixa diferente. O sintoma e pior que um erro: o CLI nao
+// roda, nao imprime nada e sai 0 — um gate silenciosamente ausente. realpathSync resolve o
+// link e a comparacao ignora caixa na plataforma que nao a distingue.
+export function ehExecucaoDireta(argv1 = process.argv[1], moduleUrl = import.meta.url) {
+  if (!argv1) return false;
+  const canonico = (caminho) => {
+    try {
+      return realpathSync(resolve(caminho));
+    } catch {
+      return resolve(caminho);
+    }
+  };
+  const atual = canonico(fileURLToPath(moduleUrl));
+  const chamado = canonico(argv1);
+  return process.platform === "win32"
+    ? atual.toLowerCase() === chamado.toLowerCase()
+    : atual === chamado;
+}
+
+if (ehExecucaoDireta()) {
   process.exitCode = run(process.argv.slice(2));
 }

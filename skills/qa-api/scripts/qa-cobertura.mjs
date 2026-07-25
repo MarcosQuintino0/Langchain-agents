@@ -11,9 +11,9 @@
 // Este arquivo e um CLI fino: a logica vive em ./cobertura/*.mjs. Sem dependencias
 // externas. Sempre sai com codigo 0 (e relatorio, nao gate).
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { CATS } from "./cobertura/catalogo.mjs";
 import { extrairTags, percorrerSpecs } from "./cobertura/tags.mjs";
@@ -21,6 +21,7 @@ import { lerManifesto } from "./cobertura/manifesto.mjs";
 import { lerReport } from "./cobertura/execucao.mjs";
 import { construirMatriz } from "./cobertura/matriz.mjs";
 import { alertasDeIntegridade } from "./cobertura/integridade.mjs";
+import { reconciliarRecursos } from "./cobertura/campos/index.mjs";
 import { gerarHtml } from "./cobertura/html.mjs";
 
 // Reexporta a API publica usada por testes e por integracoes, mantendo o caminho
@@ -30,6 +31,7 @@ export { extrairTags, percorrerSpecs } from "./cobertura/tags.mjs";
 export { lerManifesto, validarManifesto } from "./cobertura/manifesto.mjs";
 export { lerReport, estadoDoIt } from "./cobertura/execucao.mjs";
 export { construirMatriz } from "./cobertura/matriz.mjs";
+export { reconciliarCampos, reconciliarRecursos } from "./cobertura/campos/index.mjs";
 export { gerarHtml } from "./cobertura/html.mjs";
 
 const AJUDA = [
@@ -38,6 +40,8 @@ const AJUDA = [
   "  <dirDeSpecs>        diretorio percorrido em busca de *.cy.js e de **/_support/cobertura.json",
   "  --report <arquivo>  reporter JSON do Mocha/Cypress para comprovar execucao (opcional)",
   "  --out <arquivo>     caminho do HTML gerado (padrao: .agents/state/qa-api/cobertura/apis/<recurso>/cobertura.html)",
+  "  --schemas <dir>     diretorio dos schemas JSON usado como denominador de campos",
+  "                      (padrao: procura cypress/fixtures/schemas a partir do recurso)",
   "  --json              imprime no stdout um resumo JSON dos contadores",
 ].join("\n");
 
@@ -53,14 +57,25 @@ function agora() {
 
 // Orquestra as tres entradas (tags, manifesto, execucao) e devolve o modelo completo,
 // incluindo alertas de integridade e proveniencia para o relatorio.
-export function analisar(dir, { reportPath } = {}) {
+export function analisar(dir, { reportPath, schemasDir } = {}) {
   const its = percorrerSpecs(dir);
   const manifesto = lerManifesto(dir);
   const report = reportPath ? lerReport(reportPath) : null;
   const matriz = construirMatriz({ its, manifesto, report });
 
+  // Dimensao de campo: denominador vindo do schema, prova vinda da tag @campo.
+  const campos = reconciliarRecursos({
+    recursos: manifesto.recursos ?? [],
+    its,
+    dirSchemas: schemasDir,
+  });
+  matriz.resumo.camposDeclarados = campos.resumo.campos;
+  matriz.resumo.camposCobertos = campos.resumo.cobertas;
+  matriz.resumo.lacunasDeCampo = campos.resumo.lacunas;
+  matriz.resumo.camposPendentes = campos.resumo.pendentes + campos.resumo.bloqueadas;
+
   const manifestoAbs = manifesto.arquivos.map((rel) => resolve(join(dir, rel)));
-  const integridade = alertasDeIntegridade({ dir, its, manifestoAbs, reportPath });
+  const integridade = alertasDeIntegridade({ dir, its, manifestoAbs, reportPath, campos });
 
   const proveniencia = {
     geradoEm: agora(),
@@ -69,7 +84,7 @@ export function analisar(dir, { reportPath } = {}) {
     reportPath: reportPath ? normalizarParaExibicao(reportPath) : undefined,
   };
 
-  return { dir, its, manifesto, report, integridade, proveniencia, ...matriz };
+  return { dir, its, manifesto, report, integridade, proveniencia, campos, ...matriz };
 }
 
 function normalizarParaExibicao(caminho) {
@@ -88,13 +103,22 @@ export function caminhoPadraoSaida(model, dir) {
 }
 
 export function parseArgs(argv) {
-  const opts = { directory: undefined, reportPath: undefined, out: undefined, json: false, help: false };
+  const opts = {
+    directory: undefined,
+    reportPath: undefined,
+    out: undefined,
+    schemasDir: undefined,
+    json: false,
+    help: false,
+  };
   for (let indice = 0; indice < argv.length; indice += 1) {
     const arg = argv[indice];
     if (arg === "--report") opts.reportPath = argv[(indice += 1)];
     else if (arg.startsWith("--report=")) opts.reportPath = arg.slice("--report=".length);
     else if (arg === "--out") opts.out = argv[(indice += 1)];
     else if (arg.startsWith("--out=")) opts.out = arg.slice("--out=".length);
+    else if (arg === "--schemas") opts.schemasDir = argv[(indice += 1)];
+    else if (arg.startsWith("--schemas=")) opts.schemasDir = arg.slice("--schemas=".length);
     else if (arg === "--json") opts.json = true;
     else if (arg === "--help" || arg === "-h") opts.help = true;
     else if (!arg.startsWith("-") && opts.directory === undefined) opts.directory = arg;
@@ -116,7 +140,10 @@ export function main(argv) {
 
   let model;
   try {
-    model = analisar(opts.directory, { reportPath: opts.reportPath });
+    model = analisar(opts.directory, {
+      reportPath: opts.reportPath,
+      schemasDir: opts.schemasDir,
+    });
   } catch (error) {
     process.stderr.write(`falha ao gerar relatorio: ${error.message}\n`);
     return 0;
@@ -144,7 +171,17 @@ export function main(argv) {
       falhas,
       semTag,
       tagsForaDoManifesto,
+      camposDeclarados,
+      camposCobertos,
+      lacunasDeCampo,
+      camposPendentes,
     } = model.resumo;
+    // Os contadores de campo so entram quando algum endpoint declara superficie de
+    // entrada: suites anteriores a essa dimensao mantem exatamente a saida de antes.
+    const dimensaoDeCampo =
+      camposDeclarados > 0
+        ? { camposDeclarados, camposCobertos, lacunasDeCampo, camposPendentes }
+        : {};
     process.stdout.write(
       `${JSON.stringify(
         {
@@ -156,6 +193,7 @@ export function main(argv) {
           falhas,
           semTag,
           tagsForaDoManifesto,
+          ...dimensaoDeCampo,
           integridade: model.integridade.alertas.length,
         },
         null,
@@ -167,6 +205,24 @@ export function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+// Ver a nota em validar-suite-gerada.mjs: comparar caminho textualmente faz o CLI virar
+// no-op silencioso quando alcancado por junction ou com caixa de drive diferente.
+export function ehExecucaoDireta(argv1 = process.argv[1], moduleUrl = import.meta.url) {
+  if (!argv1) return false;
+  const canonico = (caminho) => {
+    try {
+      return realpathSync(resolve(caminho));
+    } catch {
+      return resolve(caminho);
+    }
+  };
+  const atual = canonico(fileURLToPath(moduleUrl));
+  const chamado = canonico(argv1);
+  return process.platform === "win32"
+    ? atual.toLowerCase() === chamado.toLowerCase()
+    : atual === chamado;
+}
+
+if (ehExecucaoDireta()) {
   process.exitCode = main(process.argv.slice(2));
 }

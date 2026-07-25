@@ -238,9 +238,15 @@ test("estrutura da fase 2.1 exclui o motor v3, evals e documentação interna", 
   }
 
   assert.deepEqual(filesUnder("scripts").sort(), [
+    "scripts/cobertura/campos/index.mjs",
+    "scripts/cobertura/campos/reconciliar.mjs",
+    "scripts/cobertura/campos/regras.mjs",
+    "scripts/cobertura/campos/schema.mjs",
     "scripts/cobertura/catalogo.mjs",
     "scripts/cobertura/codigo.mjs",
     "scripts/cobertura/comum.mjs",
+    "scripts/cobertura/dinamicos.mjs",
+    "scripts/cobertura/estrutura.mjs",
     "scripts/cobertura/execucao.mjs",
     "scripts/cobertura/html.mjs",
     "scripts/cobertura/integridade.mjs",

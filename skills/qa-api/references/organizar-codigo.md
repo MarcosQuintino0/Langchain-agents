@@ -109,6 +109,19 @@ horizontais crescem até esconder o comportamento: um único `validacoes.cy.js` 
 atualização, atribuição, resposta e cancelamento mistura famílias de endpoints que não compartilham
 massa nem oráculo, e o mantenedor se perde. Nesse caso, dividir por sub-domínio devolve a coesão.
 
+### Antes de escalar: decidir se é um recurso ou um sub-domínio
+
+Uma rota de **primeiro nível** é um recurso próprio por padrão. `/crm/categoryReason` é irmã de
+`/crm/reason`, não um filho dela — o aninhamento que caracteriza sub-recurso tem a forma
+`/crm/reason/:id/<sub-recurso>`. Rota irmã vira `apis/<recurso-proprio>/`, com o próprio `_support/`.
+
+Juntar duas superfícies de rota de primeiro nível na mesma pasta continua permitido, mas é uma
+**exceção que precisa ser declarada**: massa inseparável (o vínculo cuja chave é a do pai e não
+existe sem ele), ciclo de vida compartilhado ou contrato de erro comum. Declare em `subDominios`
+no manifesto, com `rotas` e `motivo`; o gate verifica que o mapa bate com as pastas
+(`QAAPI-028`). Sem isso, o agrupamento é uma decisão silenciosa que só aparece quando alguém abre
+os arquivos no fim.
+
 Escalar de plano para sub-domínios quando **dois ou mais** destes sinais aparecem no mesmo recurso:
 
 - o recurso expõe sub-recursos aninhados, por exemplo `/:id/<sub-recurso>`, com contrato, massa ou
@@ -119,7 +132,10 @@ Escalar de plano para sub-domínios quando **dois ou mais** destes sinais aparec
   compartilham massa, oráculo nem contrato de erro.
 
 O gatilho é a coesão, não o número de linhas: um arquivo grande é sinal para reavaliar a divisão,
-nunca o critério para dividir. Não escalar um recurso pequeno — três subpastas para quatro endpoints
+nunca o critério para dividir. Esse sinal é instrumentado pelo alerta `BALANCO` do relatório, que
+compara cada spec com a **mediana do próprio recurso** — passar de duas vezes a mediana indica que
+aquele agrupamento concentrou responsabilidade enquanto os vizinhos ficaram magros. O alerta pede
+reavaliação; ele não é um limite de linhas nem obriga a dividir. Não escalar um recurso pequeno — três subpastas para quatro endpoints
 leem pior que um trio plano.
 
 ```text
