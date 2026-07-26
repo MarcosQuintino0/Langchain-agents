@@ -239,6 +239,127 @@ test("validarHandlers integra leitura, formato, prova em disco e reconciliacao",
 });
 
 // ---------------------------------------------------------------------------
+// QAAPI-036 — "contrato" reduz por campo, nao dispensa a categoria no endpoint
+// ---------------------------------------------------------------------------
+
+test("QAAPI-036: contrato nao autoriza CAT-02/CAT-04 em naoAplica no endpoint", async () => {
+  const { reconciliarCampos } = await import(
+    "../../../skills/qa-api/scripts/cobertura/campos/index.mjs"
+  );
+
+  const comDispensaIndevida = reconciliarCampos({
+    endpoints: [
+      {
+        endpoint: "POST /recursos",
+        schemaEntrada: "recurso/entrada",
+        naoAplica: {
+          "CAT-02": "profundidade contrato: comportamento do handler ja provado no campeao",
+          "CAT-04": "profundidade contrato: idem",
+        },
+      },
+    ],
+    its: [],
+    profundidade: "contrato",
+    handlerCobertoPor: "campeao",
+    verificarCobertura: false,
+  });
+  const codigos = comDispensaIndevida.errors.map((erro) => erro.code);
+  assert.equal(codigos.filter((codigo) => codigo === "QAAPI-036").length, 2, "uma por categoria");
+  assert.match(
+    comDispensaIndevida.errors.find((erro) => erro.code === "QAAPI-036").message,
+    /fatos da entidade, nao do handler|fatos da entidade/,
+  );
+
+  // Sem a dispensa indevida, a reducao automatica por campo continua valendo sem erro.
+  const correto = reconciliarCampos({
+    endpoints: [{ endpoint: "POST /recursos", schemaEntrada: "recurso/entrada" }],
+    its: [],
+    profundidade: "contrato",
+    handlerCobertoPor: "campeao",
+    verificarCobertura: false,
+  });
+  assert.equal(
+    correto.errors.some((erro) => erro.code === "QAAPI-036"),
+    false,
+  );
+
+  // Dispensa por motivo REAL nao pode ser confundida com o abuso: tipo sem magnitude e
+  // reuso comprovado dentro do proprio recurso continuam legitimos sob "contrato".
+  const motivoLegitimo = reconciliarCampos({
+    endpoints: [
+      {
+        endpoint: "POST /recursos/filtro",
+        schemaEntrada: "recurso/filtro",
+        naoAplica: {
+          "CAT-04": "junction e enum fechado (AND/OR) e childs e arvore de condicoes, sem fronteira numerica",
+          "CAT-02": "mesma arvore Node de POST /recursos/buscar, desserializada pelo mesmo parser ja exercitado la",
+        },
+      },
+    ],
+    its: [],
+    profundidade: "contrato",
+    handlerCobertoPor: "campeao",
+    verificarCobertura: false,
+  });
+  assert.equal(
+    motivoLegitimo.errors.some((erro) => erro.code === "QAAPI-036"),
+    false,
+    "dispensa por tipo sem magnitude ou por reuso no proprio recurso nao e o abuso perseguido",
+  );
+
+  // Colisao de palavra: "contrato" como contrato da API e "profundidade" como profundidade
+  // da arvore de filtro sao usos legitimos e reais neste corpus — nao podem disparar.
+  const colisaoDePalavra = reconciliarCampos({
+    endpoints: [
+      {
+        endpoint: "POST /recursos/filtro",
+        schemaEntrada: "recurso/filtro",
+        naoAplica: {
+          "CAT-04": "junction e enum fechado e childs e a arvore de condicoes, sem fronteira numerica no contrato",
+          "CAT-02": "a fronteira de profundidade/tamanho de Node depende de dependencia sem fonte",
+        },
+      },
+    ],
+    its: [],
+    profundidade: "contrato",
+    handlerCobertoPor: "campeao",
+    verificarCobertura: false,
+  });
+  assert.equal(
+    colisaoDePalavra.errors.some((erro) => erro.code === "QAAPI-036"),
+    false,
+    '"no contrato" e "profundidade de Node" nao invocam a reducao de profundidade',
+  );
+
+  // Endpoint sem superficie de entrada nao tem campo: a dispensa ali e legitima.
+  const semEntrada = reconciliarCampos({
+    endpoints: [{ endpoint: "GET /recursos", naoAplica: { "CAT-02": "leitura sem corpo" } }],
+    its: [],
+    profundidade: "contrato",
+    handlerCobertoPor: "campeao",
+    verificarCobertura: false,
+  });
+  assert.equal(
+    semEntrada.errors.some((erro) => erro.code === "QAAPI-036"),
+    false,
+  );
+
+  // Em profundidade completa a regra nao se aplica.
+  const completa = reconciliarCampos({
+    endpoints: [
+      { endpoint: "POST /recursos", schemaEntrada: "recurso/entrada", naoAplica: { "CAT-02": "x" } },
+    ],
+    its: [],
+    profundidade: "completa",
+    verificarCobertura: false,
+  });
+  assert.equal(
+    completa.errors.some((erro) => erro.code === "QAAPI-036"),
+    false,
+  );
+});
+
+// ---------------------------------------------------------------------------
 // QAAPI-033 — qualidade da prova do campeao
 // ---------------------------------------------------------------------------
 

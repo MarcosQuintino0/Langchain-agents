@@ -87,6 +87,22 @@ function lerExcecao(declaracoes, campo, cat) {
   return undefined;
 }
 
+// A justificativa apoia a dispensa na reducao de profundidade? E esse o abuso que o
+// QAAPI-036 persegue — nao a presenca da categoria em naoAplica por outro motivo.
+//
+// Casar palavra isolada aqui produz falso positivo, e os dois casos sao reais neste corpus:
+// "sem fronteira numerica no contrato" fala do contrato da API, e "a fronteira de
+// profundidade/tamanho de Node" fala da profundidade da arvore. Por isso o gatilho e a
+// LIGACAO entre profundidade e o valor "contrato", ou o nome do campo do manifesto.
+function invocaReducaoDeProfundidade(texto) {
+  const limpo = String(texto ?? "");
+  return (
+    /profundidade\s*[:=]?\s*["'“”]?contrato/i.test(limpo) ||
+    /handlerCobertoPor/i.test(limpo) ||
+    /por\s+(?:profundidade|contrato)\b/i.test(limpo)
+  );
+}
+
 // ---------------------------------------------------------------------------
 
 // Reconcilia um recurso inteiro.
@@ -128,6 +144,29 @@ export function reconciliarCampos({
     const endpoint = normalizarEndpoint(item.endpoint);
     const referencia = typeof item.schemaEntrada === "string" ? item.schemaEntrada.trim() : "";
     const semCorpo = typeof item.semCorpo === "string" ? item.semCorpo.trim() : "";
+
+    // QAAPI-036: a reducao de "contrato" e POR CAMPO e automatica — categoriasAplicaveis ja
+    // deixa de cobrar CAT-02/CAT-04 campo a campo. Usa-la como motivo para dispensar a
+    // categoria no NIVEL DO ENDPOINT e mais amplo do que a regra concede, e apaga fato da
+    // ENTIDADE: NOT NULL e o tamanho de uma coluna vem da migracao daquela tabela, nao da
+    // superclasse compartilhada.
+    //
+    // O gatilho e a JUSTIFICATIVA invocar a reducao, nao a simples presenca da categoria em
+    // naoAplica: dispensa por tipo sem magnitude ("enum fechado, sem fronteira") ou por
+    // reuso comprovado dentro do proprio recurso ("mesma desserializacao ja exercitada em X")
+    // continuam legitimas e nao podem ser confundidas com o abuso.
+    if (profundidade === "contrato" && referencia) {
+      const naoAplica = item.naoAplica && typeof item.naoAplica === "object" ? item.naoAplica : {};
+      for (const cat of ["CAT-02", "CAT-04"]) {
+        const justificativa = naoAplica[cat];
+        if (justificativa === undefined) continue;
+        if (!invocaReducaoDeProfundidade(justificativa)) continue;
+        add(
+          "QAAPI-036",
+          `${endpoint}: ${cat} dispensada no endpoint alegando a reducao de profundidade ("${String(justificativa).slice(0, 60)}…"). A reducao de "contrato" e por campo e ja e automatica; no endpoint a categoria continua aplicavel, porque obrigatoriedade e limite de coluna sao fatos da entidade, nao do handler compartilhado. Mantenha ${cat} em "cats" e, se algum campo especifico nao se aplicar, use excecao por campo em "campos".`,
+        );
+      }
+    }
 
     if (!referencia) {
       // QAAPI-027: escrita precisa declarar a superficie de entrada, senao o denominador

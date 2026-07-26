@@ -1,13 +1,17 @@
 {
   "pythonPackage": "graphifyy",
   "command": "graphify",
-  "version": "0.9.8",
+  "version": "0.9.26",
   "pythonRequires": ">=3.10",
   "install": {
-    "uv": "uv tool install graphifyy==0.9.8",
-    "pipx": "pipx install graphifyy==0.9.8",
-    "pip": "pip install graphifyy==0.9.8"
+    "uv": "uv tool install \"graphifyy[mcp,sql]==0.9.26\"",
+    "pipx": "pipx install \"graphifyy[mcp,sql]==0.9.26\"",
+    "pip": "pip install \"graphifyy[mcp,sql]==0.9.26\""
   },
   "source": "https://pypi.org/project/graphifyy/",
-  "lockedAt": "2026-07-06"
+  "lockedAt": "2026-07-26",
+  "extras": {
+    "mcp": "servidor MCP (query_graph, shortest_path, get_node)",
+    "sql": "parser tree-sitter de SQL; sem ele as migrações não geram nós e o extract termina em silêncio como se tivesse funcionado"
+  }
 }

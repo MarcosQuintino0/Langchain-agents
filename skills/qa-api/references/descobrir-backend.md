@@ -2,6 +2,14 @@
 
 Usar esta referência antes de criar ou ampliar testes e sempre que uma revisão precisar confirmar cobertura ou comportamento.
 
+## Sumário
+
+- Usar as fontes
+- Usar o Graphify (obrigatório por padrão) — validar, **consultar** e só então ler
+- Inventariar todos os endpoints
+- Rastrear cada endpoint
+- Conferir completude
+
 ## Usar as fontes
 
 - Tratar contrato aprovado, requisito formal e regra aprovada como expectativa normativa.
@@ -21,8 +29,33 @@ mapa localiza; a fonte confirma. Sempre ler o backend para comprovar método, ro
 2. Mapa válido em cache: usá-lo, **sem regenerar**.
 3. Mapa ausente, com drift, corrompido ou desatualizado: **(re)gerar** com o reindex — `npm run qa:reindex`, ou `node <skill>/scripts/qa-reindex.mjs --backend <caminho-do-backend>`. Isso executa o Graphify na versão travada e organiza `graph.json`, `graph.html` e `backend-graph.lock.json` em `.agents/state/qa-api/`. Confirmar o caminho real do backend antes de rodar e nunca inventá-lo.
 4. Graphify não instalado: instalar a versão travada seguindo a skill irmã `graphify` e seu `manifest.json`, sob a mesma regra de instalações sob autorização do projeto; depois gerar o mapa.
-5. Usar consultas e caminhos do grafo para reduzir a área de leitura — nunca para pular a leitura do código. Não parar no que o mapa aponta: seguir do controller ao serviço, validator, middleware e repositório na própria fonte.
-6. Cair na leitura direta **apenas** quando o Graphify não puder rodar por impedimento objetivo: não instalável ou não autorizado, backend que não é um repositório Git limpo, ou backend em outro volume de disco. Nesse caso, continuar pela leitura direta do backend e registrar explicitamente a limitação. A leitura direta é fallback registrado, não a norma; não bloquear todo o trabalho apenas por isso.
+5. **Consultar o grafo antes de procurar no backend.** Validar o mapa não é usá-lo: o comando de
+   consulta é este, e o `--graph` é obrigatório (sem ele o Graphify procura em `./graphify-out` a
+   partir do diretório atual e falha com `graph file not found`):
+
+   ```bash
+   graphify query "<Símbolo>" --graph "<caminho-do-graph.json-do-alvo>"
+   ```
+
+   Uma consulta pelo nome do controller devolve, em ~2.000 tokens e uma única chamada, o conjunto
+   que a descoberta precisa: controller, entidade, service, serviceImpl e DAO com **arquivo e
+   linha**, a superclasse de que o controller herda, os métodos sobrescritos e os getters da
+   entidade. Costuma revelar também as entidades que **referenciam** o recurso — relação que um
+   grep pelo nome do recurso não mostra.
+
+   Regras de uso:
+   - **Grep recursivo no backend é último recurso**, não primeiro passo. O que o grafo responde,
+     pergunta-se ao grafo.
+   - Usar o **vocabulário do código** (`CancellationController`, `Cancellation`), não linguagem
+     natural: o matcher é literal, sem stemming nem sinônimos.
+   - A resposta tem orçamento (padrão ~2.000 tokens) e avisa quando trunca. Truncou e o alvo não
+     apareceu: aumentar com `--budget` ou consultar o símbolo específico — não recorrer ao grep.
+   - **Nunca fazer grep dentro do `graph.json`**: são dezenas de MB. Ou `graphify query`, ou leitura
+     do código.
+   - O grafo cobre bem o código-fonte; ele **não** reconstrói o estado final de colunas a partir das
+     migrações. Constraint de banco continua vindo da leitura das migrações.
+6. Não parar no que o mapa aponta: seguir do controller ao serviço, validator, middleware e repositório na própria fonte. O grafo **estreita a leitura, não a substitui**.
+7. Cair na leitura direta **apenas** quando o Graphify não puder rodar por impedimento objetivo: não instalável ou não autorizado, backend que não é um repositório Git limpo, ou backend em outro volume de disco. Nesse caso, continuar pela leitura direta do backend e registrar explicitamente a limitação. A leitura direta é fallback registrado, não a norma; não bloquear todo o trabalho apenas por isso.
 
 ## Inventariar todos os endpoints
 

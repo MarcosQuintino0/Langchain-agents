@@ -34,6 +34,14 @@ Aplicar este catálogo inteiro a cada endpoint inventariado. O catálogo define 
   cobrada por campo — o tipo é o que varia entre entidades. Usar `contrato` exige declarar
   `handlerCobertoPor` com o recurso que fez a profundidade completa (`QAAPI-031`); reduzir sem
   dizer onde a prova mora é apagar a exigência.
+- **`profundidade: contrato` reduz a cobrança POR CAMPO, nunca dispensa a categoria no endpoint.**
+  A redução é automática: com `contrato`, a reconciliação já para de cobrar `CAT-02` e `CAT-04`
+  campo a campo, sem ninguém escrever nada. Declarar `CAT-02` ou `CAT-04` em `naoAplica` no nível do
+  endpoint é ir além do que a redução autoriza (`QAAPI-036`) — e apaga fatos que são **da entidade,
+  não do handler**: `NOT NULL` e o tamanho de uma coluna vêm da migração daquela tabela, não da
+  superclasse compartilhada. Uma categoria só entra em `naoAplica` quando o endpoint **não possui a
+  capacidade** (leitura sem corpo não tem partição de ausência); herdar prova do campeão não é o
+  mesmo que não ter a capacidade.
 - **A decisão de profundidade mora no registro de handlers, não na memória de quem gerou.** O
   arquivo versionado `.agents/config/qa-api/handlers.json` do projeto consumidor registra, por
   handler genérico, o recurso campeão que fez a prova completa e onde ela mora (`provaEm`). O
@@ -167,6 +175,10 @@ precisa de exceção escrita.
 
 O ID da própria rota é recurso inexistente. Um ID exigido no payload ou associado ao alvo é relacionamento inexistente.
 
+Relacionamento tem dois sentidos. O que o recurso referencia entra aqui; **o que referencia o
+recurso** — outra tabela com chave estrangeira apontando para a dele — pertence à `CAT-07`, porque
+restringe exclusão. Levantar os dois sentidos na descoberta, não só o primeiro.
+
 **Como comprovar:** status e código confirmados, não vazamento e, em mutações, ausência de criação ou alteração parcial.
 
 **Quando não se aplica:** análise completa comprova que o endpoint não possui alvo identificável nem relacionamento de entrada.
@@ -175,10 +187,23 @@ O ID da própria rota é recurso inexistente. Um ID exigido no payload ou associ
 
 **Quando aplicar:** quando o resultado depende de estado, unicidade, combinação de campos, cálculos, permissões funcionais ou tabela de decisão.
 
+**Antes de declarar exclusão sem regra, procurar quem depende do recurso.** A dependência que
+bloqueia uma exclusão quase nunca está no serviço do próprio recurso — está em **outra** tabela ou
+entidade que aponta para ele. Procurar a relação no sentido inverso: chave estrangeira de outras
+tabelas referenciando a tabela do recurso (sem `ON DELETE CASCADE`), e entidades com campo ou
+`@ManyToOne` para a entidade do recurso. Achando uma, `CAT-07` é **aplicável** nos endpoints de
+exclusão: criar o dependente, tentar excluir o recurso e caracterizar a resposta.
+
+Serviço que só delega ao DAO **não prova ausência de regra** — prova apenas que a regra não está
+naquela camada. Uma restrição de integridade no banco é regra de negócio observável por HTTP, e a
+frase "sem regra de negócio, dependência ou transição confirmada" só pode ser escrita depois de
+procurar as referências no sentido inverso e não encontrar nenhuma.
+
 **Cenários obrigatórios:**
 
 - cada transição permitida materialmente diferente;
 - cada transição proibida confirmada;
+- exclusão de recurso referenciado por dependente, quando existir relação no sentido inverso;
 - duplicidade e unicidade;
 - combinações de condições com resultados distintos;
 - preservação operacional de valores imutáveis, derivados e cálculos relevantes durante regras e transições; a tentativa do cliente de controlar esses campos pertence à `CAT-09`;
