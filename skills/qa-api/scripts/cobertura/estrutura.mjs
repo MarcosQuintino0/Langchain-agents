@@ -33,6 +33,34 @@ function motivoFraco(texto) {
   return limpo.replace(/\s+/g, " ").length < JUSTIFICATIVA_MINIMA;
 }
 
+// QAAPI-030: massa preexistente lida do ambiente dentro da factory.
+//
+// factories.js e o lugar onde a ENTRADA e construida. Um id de registro que vem de
+// Cypress.env ali torna a suite nao-executavel para quem nao tiver a variavel — e o erro so
+// aparece na primeira execucao, que costuma nunca acontecer. Config de ambiente (base URL,
+// credencial, token, flag de execucao) continua livre no client e nos helpers; o que esta
+// vedado e o dado de negocio que compoe payload.
+//
+// Destino correto: constante nomeada na propria factory, com comentario de procedencia, ou
+// fixtures/massas/<recurso>.json quando for um conjunto.
+export function validarMassaDeAmbiente(arquivos = []) {
+  const errors = [];
+  for (const { caminho, conteudo } of arquivos) {
+    const nome = String(caminho).replaceAll("\\", "/").split("/").pop();
+    if (nome !== "factories.js") continue;
+    const encontrados = [...String(conteudo).matchAll(/Cypress\.env\(\s*["'`]([^"'`]+)["'`]\s*\)/g)]
+      .map((m) => m[1])
+      .filter((valor, indice, lista) => lista.indexOf(valor) === indice);
+    if (encontrados.length === 0) continue;
+    errors.push({
+      code: "QAAPI-030",
+      message: `massa lida do ambiente em ${nome}: ${encontrados.map((n) => `Cypress.env("${n}")`).join(", ")}. Id de registro preexistente vai para constante na factory com comentario de procedencia, ou para fixtures/massas/<recurso>.json; .env fica reservado a URL, credencial e token`,
+      file: String(caminho).replaceAll("\\", "/"),
+    });
+  }
+  return { errors };
+}
+
 // Caminho da rota sem o metodo: "POST /crm/reason/insert" -> "/crm/reason/insert".
 export function caminhoDaRota(endpoint) {
   const partes = String(endpoint ?? "").trim().split(/\s+/);

@@ -62,6 +62,8 @@ nav:
           - Como usar: skills/qa-api/como-usar.md
           - Graphify e reindexação: skills/qa-api/graphify.md
           - Cobertura e validação: skills/qa-api/cobertura.md
+          - Handlers compartilhados: skills/qa-api/handlers-compartilhados.md
+          - Data-driven e tags dinâmicas: skills/qa-api/data-driven.md
           - Problemas comuns: skills/qa-api/problemas-comuns.md
       - QA API Fuzz: '!include ./skills/qa-api-fuzz/mkdocs.yml'
       - Graphify: '!include ./skills/graphify/mkdocs.yml'

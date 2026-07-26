@@ -187,6 +187,22 @@ function inicioDoArray(mascarado, posicaoDoPonto) {
   return -1;
 }
 
+// Interpreta o texto entre o `(` do forEach e a seta: e o que liga cada caso do array ao
+// nome que o template usa. Tres formas cobrem os specs reais:
+//   ({ campo, rotulo })      -> destructuring: o binding e o proprio objeto do caso
+//   (endpoint) / endpoint    -> identificador: binding { endpoint: caso } (caso pode ser string)
+//   (caso, indice)           -> segundo identificador recebe o indice, como no proprio JS
+// Qualquer outra forma (default, rename, destructuring aninhado) devolve undefined e o
+// binding volta a ser o proprio caso — o comportamento que o modulo sempre teve.
+function lerParametros(texto) {
+  const limpo = texto.trim().replace(/\)\s*$/, "").replace(/^\(/, "").trim();
+  const destructuring = /^\{[^{}]*\}\s*(?:,\s*([A-Za-z_$][\w$]*)\s*)?$/.exec(limpo);
+  if (destructuring) return { forma: "destructuring", indice: destructuring[1] };
+  const identificador = /^([A-Za-z_$][\w$]*)\s*(?:,\s*([A-Za-z_$][\w$]*)\s*)?$/.exec(limpo);
+  if (identificador) return { forma: "identificador", nome: identificador[1], indice: identificador[2] };
+  return undefined;
+}
+
 // Lista os blocos data-driven do arquivo: array literal + corpo do callback.
 export function blocosDataDriven(source) {
   const mascarado = maskNonCode(source);
@@ -209,9 +225,40 @@ export function blocosDataDriven(source) {
 
     const casos = lerArrayLiteral(source.slice(inicioArray, fimArray + 1));
     if (!casos || casos.length === 0) continue;
-    blocos.push({ casos, inicioCorpo: abreCorpo, fimCorpo: fechaCorpo });
+    const parametros = lerParametros(mascarado.slice(match.index + match[0].length, seta));
+    blocos.push({ casos, parametros, inicioCorpo: abreCorpo, fimCorpo: fechaCorpo });
   }
   return blocos;
+}
+
+// Bloco data-driven mais interno que contem o offset do it, se houver.
+export function blocoDoIt(offsetDoIt, blocos) {
+  const envolventes = (blocos ?? []).filter(
+    (bloco) => offsetDoIt > bloco.inicioCorpo && offsetDoIt < bloco.fimCorpo,
+  );
+  if (envolventes.length === 0) return undefined;
+  return envolventes.reduce((menor, atual) =>
+    atual.fimCorpo - atual.inicioCorpo < menor.fimCorpo - menor.inicioCorpo ? atual : menor,
+  );
+}
+
+// Um binding por caso do bloco: o objeto contra o qual titulo E tag sao resolvidos. Segue a
+// semantica do proprio JavaScript — parametro identificador nomeia o caso inteiro; segundo
+// parametro identificador recebe o indice e sombreia chave homonima do caso.
+export function bindingsDoBloco(bloco) {
+  const { casos, parametros } = bloco;
+  return casos.map((caso, indice) => {
+    if (parametros?.forma === "identificador") {
+      const binding = { [parametros.nome]: caso };
+      if (parametros.indice) binding[parametros.indice] = indice;
+      return binding;
+    }
+    // destructuring (ou forma nao reconhecida, que preserva o comportamento historico)
+    if (parametros?.indice && caso !== null && typeof caso === "object" && !Array.isArray(caso)) {
+      return { ...caso, [parametros.indice]: indice };
+    }
+    return caso;
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -250,18 +297,12 @@ export function resolverTemplate(titulo, caso) {
 // Devolve undefined quando nao da para resolver com certeza.
 export function resolverTitulos(titulo, source, offsetDoIt, blocos) {
   if (!titulo || !titulo.includes("${")) return undefined;
-  const envolventes = (blocos ?? blocosDataDriven(source)).filter(
-    (bloco) => offsetDoIt > bloco.inicioCorpo && offsetDoIt < bloco.fimCorpo,
-  );
-  if (envolventes.length === 0) return undefined;
-  // Mais interno: menor corpo entre os que contem o it.
-  const bloco = envolventes.reduce((menor, atual) =>
-    atual.fimCorpo - atual.inicioCorpo < menor.fimCorpo - menor.inicioCorpo ? atual : menor,
-  );
+  const bloco = blocoDoIt(offsetDoIt, blocos ?? blocosDataDriven(source));
+  if (!bloco) return undefined;
 
   const titulos = [];
-  for (const caso of bloco.casos) {
-    const resolvido = resolverTemplate(titulo, caso);
+  for (const binding of bindingsDoBloco(bloco)) {
+    const resolvido = resolverTemplate(titulo, binding);
     if (resolvido === undefined) return undefined; // um caso irresolvivel invalida o bloco
     titulos.push(resolvido);
   }

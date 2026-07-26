@@ -46,7 +46,8 @@ Não repetir endpoint, handler, camada ou execução em cada subcaso quando fore
 Compactar significa herdar esses dados do cabeçalho, nunca esconder subcasos aplicáveis. Registrar
 uma única justificativa por categoria integralmente não aplicável.
 
-A matriz em Markdown é o planejamento humano da cobertura. Além dela, a cobertura é rastreada por
+A matriz é o planejamento humano da cobertura e vive na conversa — no fechamento da resposta —,
+não como arquivo no projeto consumidor. Além dela, a cobertura é rastreada por
 tags nos testes (`@endpoint` e `@cat`, ver [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md))
 e por um manifesto do esperado (`_support/cobertura.json`), que alimentam o relatório gerado por
 `scripts/qa-cobertura.mjs`. Esse gerador mostra o que os testes **declaram** cobrir e o que a
@@ -57,7 +58,28 @@ realmente prova o alvo.
 
 Escrever o manifesto **antes** dos specs, derivado do backend: é o gabarito da cobertura. Para cada
 endpoint, contabilizar as 12 categorias — cada uma em `cats` (será testada) ou em `naoAplica` com uma
-justificativa real. O gate `node <skill>/scripts/validar-suite-gerada.mjs <recurso> --so-manifesto`
+justificativa real.
+
+**Decidir a profundidade antes de escrever o gabarito.** A descoberta do backend já mostra se o
+controller herda os endpoints de um handler genérico (ex.: `extends ServiceControllerAbstract`) —
+essa observação não custa leitura extra. Quando herdar:
+
+1. Ler o registro versionado `.agents/config/qa-api/handlers.json` na raiz do projeto consumidor
+   (arquivo pequeno; nunca varrer a suíte procurando quem já cobriu o quê).
+2. Handler **sem campeão registrado** → este recurso é o campeão: declarar no manifesto
+   `"handlerCompartilhado": "<NomeDoHandler>"` com `"profundidade": "completa"` e criar ou
+   atualizar o registro com `cobertoPor` (este recurso) e `provaEm` (o diretório dele).
+3. Handler **com campeão registrado** → declarar `"handlerCompartilhado"`, `"profundidade":
+   "contrato"` e `"handlerCobertoPor"` igual ao campeão do registro. Só `CAT-03` continua por
+   campo; ausência, nulidade e limites são herdados da prova do campeão.
+4. Campo cuja validação o controller **sobrescreve** do handler genérico não herda nada: manter
+   a profundidade completa naquele campo mesmo em recurso `contrato`.
+
+O registro tem o formato `{ "handlers": { "<NomeDoHandler>": { "cobertoPor": "<recurso>",
+"provaEm": "cypress/e2e/apis/<recurso>" } } }`. Ele é fonte de verdade versionada e revisável em
+PR — por isso mora em `.agents/config/`, nunca em `.agents/state/` (que é derivado e ignorado pelo
+git). O gate confronta manifesto e registro (`QAAPI-032`) e reprova redução sem campeão, campeão
+sem registro e prova completa duplicada. O gate `node <skill>/scripts/validar-suite-gerada.mjs <recurso> --so-manifesto`
 exige essa contabilidade completa (QAAPI-021) e rejeita justificativa genérica (QAAPI-022). Escrever o gabarito primeiro é o
 que torna a **lacuna** confiável: ela passa a medir "planejei e não entreguei", em vez de um gabarito
 ajustado aos testes depois. O relatório final ainda acende alertas de integridade se o manifesto for
@@ -104,6 +126,11 @@ não pode ser convertido em assertion.
   `respostas.cy.js` ou `cancelamento.cy.js`.
 - Manter validações negativas e segurança de endpoints de capacidade nos specs-base; deixar no
   arquivo de capacidade o fluxo positivo e suas invariantes próprias.
+- Aplicar a regra de decisão data-driven de
+  [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md): mesma ação e mesmo oráculo com dado
+  variando → loop sobre lista literal com título e tag template (`@campo ${campo}` por iteração);
+  semântica própria (`CAT-01`, `CAT-07`) → `it` explícito. Invariantes transversais são sempre
+  data-driven.
 - Usar `failOnStatusCode: false` somente quando o teste validar explicitamente o resultado.
 - Quando o projeto não possuir padrão equivalente, adaptar somente os módulos aplicáveis de `assets/cypress-api-base/`. Não copiar a árvore inteira por obrigação.
 - Criar `_support/api.js` sempre que a arquitetura-base for usada.
@@ -134,4 +161,4 @@ não pode ser convertido em assertion.
 7. Informar exatamente o que não pôde ser executado e por quê.
 8. Atualizar a coluna de execução sem transformar falha, impedimento ou teste não executado em execução aprovada.
 9. Gerar o relatório de cobertura com `scripts/qa-cobertura.mjs` a partir das tags, do manifesto `_support/cobertura.json` e, quando houver, do `report.json` da execução. Comando: `node <skill>/scripts/qa-cobertura.mjs cypress/e2e/apis --report cypress/logs/report.json` (o `--report` é opcional; sem ele, nada aparece como aprovado). Por padrão o HTML vai para a pasta de estado não versionada `.agents/state/qa-api/cobertura/apis/<recurso>/cobertura.html` — não commitar; usar `--out` para escolher outro caminho. O relatório mostra declarada, aprovada, falhou e lacuna; ele não decide a força do oráculo nem marca algo como aprovado sem execução real.
-10. Em escopo pequeno, apresentar inventário e matriz detalhada no fechamento. Em escopo grande e com escrita autorizada, persistir a matriz em Markdown no projeto consumidor e gerar o relatório HTML de cobertura, apresentando no fechamento o resumo, o caminho do arquivo e todos os bloqueios ou pendências. Em revisão somente leitura, não criar arquivo: fornecer o detalhamento na resposta ou no formato solicitado.
+10. Apresentar inventário e matriz detalhada **na resposta de fechamento**, sempre — independentemente do tamanho do escopo — e gerar o relatório HTML de cobertura, informando o caminho e todos os bloqueios ou pendências. **Não criar `inventario.md`, `matriz-cobertura.md` nem equivalente no projeto consumidor**, exceto quando o usuário pedir explicitamente aquele arquivo. O registro durável da cobertura já tem três pernas melhores: `_support/cobertura.json` (gabarito canônico, validado por gate), as tags nos specs (a prova) e o relatório HTML (a visão). Uma quarta cópia em Markdown duplica as três, custa tokens para escrever e reler, e — pior — apodrece em silêncio: nenhum alerta de integridade cobre esses arquivos, então eles seguem parecendo autoridade depois que o backend muda. A evidência de arquivo/linha que o inventário carrega é sempre re-derivável pelo Graphify e pela leitura do backend, que o fluxo exige confirmar de qualquer forma (`QAAPI-035`).

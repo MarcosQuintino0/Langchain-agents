@@ -168,3 +168,89 @@ test("BALANCO exige amostra minima para a mediana significar algo", (context) =>
     "com 2 specs a mediana nao sustenta conclusao",
   );
 });
+
+// ---------------------------------------------------------------------------
+// QAAPI-030 — massa preexistente lida do ambiente
+// ---------------------------------------------------------------------------
+
+test("QAAPI-030: Cypress.env na factory reprova e aponta o destino correto", async () => {
+  const { validarMassaDeAmbiente } = await import(
+    "../../../skills/qa-api/scripts/cobertura/estrutura.mjs"
+  );
+
+  const comEnv = validarMassaDeAmbiente([
+    {
+      caminho: "_support/factories.js",
+      conteudo: `const dependencias = () => ({
+        enterpriseId: Number(Cypress.env("departmentEnterpriseId")),
+        memberId: Number(Cypress.env("departmentMemberId")),
+      });`,
+    },
+  ]);
+  assert.equal(comEnv.errors.length, 1);
+  assert.equal(comEnv.errors[0].code, "QAAPI-030");
+  assert.match(comEnv.errors[0].message, /departmentEnterpriseId/);
+  assert.match(comEnv.errors[0].message, /departmentMemberId/);
+  assert.match(comEnv.errors[0].message, /fixtures\/massas|comentario de procedencia/);
+
+  // O padrao correto — constante nomeada com procedencia — passa.
+  const comConstante = validarMassaDeAmbiente([
+    {
+      caminho: "_support/factories.js",
+      conteudo: `// Empresa da sessao, confirmada por POST /crm/reason2/findCombobox.
+      export const ENTERPRISE_SESSAO = 1;`,
+    },
+  ]);
+  assert.deepEqual(comConstante.errors, []);
+
+  // Config de ambiente fora da factory nao e alvo deste check.
+  const noClient = validarMassaDeAmbiente([
+    { caminho: "_support/api.js", conteudo: `const base = Cypress.env("apiBaseUrl");` },
+    { caminho: "_support/helpers.js", conteudo: `const on = Cypress.env("allowMutation");` },
+  ]);
+  assert.deepEqual(noClient.errors, []);
+});
+
+// ---------------------------------------------------------------------------
+// Profundidade por recurso
+// ---------------------------------------------------------------------------
+
+test("profundidade contrato cobra so CAT-03 por campo e exige handlerCobertoPor", async () => {
+  const { categoriasAplicaveis } = await import(
+    "../../../skills/qa-api/scripts/cobertura/campos/regras.mjs"
+  );
+  const campoTexto = { tipos: ["string"], temEnum: false, temConst: false };
+
+  assert.deepEqual(categoriasAplicaveis(campoTexto, "completa"), ["CAT-02", "CAT-03", "CAT-04"]);
+  assert.deepEqual(
+    categoriasAplicaveis(campoTexto, "contrato"),
+    ["CAT-03"],
+    "o que varia entre entidades e o contrato do campo; ausencia e limite sao do handler",
+  );
+
+  const { reconciliarCampos } = await import(
+    "../../../skills/qa-api/scripts/cobertura/campos/index.mjs"
+  );
+  const semReferencia = reconciliarCampos({
+    endpoints: [{ endpoint: "POST /x" }],
+    its: [],
+    profundidade: "contrato",
+    verificarCobertura: false,
+  });
+  assert.ok(
+    semReferencia.errors.some((e) => e.code === "QAAPI-031"),
+    "reduzir profundidade sem dizer onde a completa mora e apagar a exigencia",
+  );
+
+  const comReferencia = reconciliarCampos({
+    endpoints: [{ endpoint: "POST /x" }],
+    its: [],
+    profundidade: "contrato",
+    handlerCobertoPor: "reason",
+    verificarCobertura: false,
+  });
+  assert.equal(
+    comReferencia.errors.some((e) => e.code === "QAAPI-031"),
+    false,
+  );
+});

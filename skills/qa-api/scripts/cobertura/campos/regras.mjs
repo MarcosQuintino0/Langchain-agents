@@ -23,11 +23,25 @@ export function temMagnitude(campo) {
   return campo.tipos.some((tipo) => TIPOS_COM_MAGNITUDE.has(tipo));
 }
 
-// Categorias que este campo precisa enfrentar, dado o seu tipo.
-export function categoriasAplicaveis(campo) {
+export const PROFUNDIDADES = Object.freeze(["completa", "contrato"]);
+
+// Categorias que este campo precisa enfrentar, dado o seu tipo e a profundidade do recurso.
+//
+// "contrato" existe porque um produto com dezenas de recursos sobre o MESMO handler generico
+// nao ganha nada repetindo, recurso a recurso, o que ja foi provado uma vez: ausencia e limite
+// sao comportamento do handler. O que muda de entidade para entidade sao os campos e os seus
+// tipos — e isso continua cobrado. Reduzir profundidade e uma decisao explicita, nunca um
+// silencio: o manifesto precisa dizer onde a profundidade completa foi exercida.
+export function categoriasAplicaveis(campo, profundidade = "completa") {
+  if (profundidade === "contrato") return ["CAT-03"];
   const aplicaveis = ["CAT-02", "CAT-03"];
   if (temMagnitude(campo)) aplicaveis.push("CAT-04");
   return aplicaveis;
+}
+
+// Motivo da dispensa por profundidade, para o relatorio nao parecer lacuna silenciosa.
+export function motivoDaDispensaPorProfundidade(cat, handlerCobertoPor) {
+  return `profundidade "contrato": ${cat} e comportamento do handler compartilhado, exercido em profundidade completa em "${handlerCobertoPor}"`;
 }
 
 // Motivo pelo qual a CAT-04 foi dispensada sozinha, para o relatorio explicar a ausencia.

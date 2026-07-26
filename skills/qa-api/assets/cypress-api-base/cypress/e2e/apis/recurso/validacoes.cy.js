@@ -44,12 +44,14 @@ describe("API Recurso", () => {
       });
     });
 
+    // Data-driven: lista literal no proprio spec, titulo template e tag interpolada — o
+    // resolvedor expande titulo e tag por caso, e o relatorio rastreia cada execucao real.
     [
-      { descricao: "body inteiro nulo", body: null },
-      { descricao: "body inteiro escalar", body: "nome inválido" },
-      { descricao: "body inteiro em array", body: [] },
-    ].forEach(({ descricao, body }) => {
-      // @endpoint PATCH /recursos/:id  @cat CAT-05  @alvo body-invalido
+      { descricao: "body inteiro nulo", body: null, alvo: "body-nulo" },
+      { descricao: "body inteiro escalar", body: "nome inválido", alvo: "body-escalar" },
+      { descricao: "body inteiro em array", body: [], alvo: "body-array" },
+    ].forEach(({ descricao, body, alvo }) => {
+      // @endpoint PATCH /recursos/:id  @cat CAT-05  @alvo ${alvo}
       it(`deve rejeitar ${descricao} sem modificar o recurso existente`, () => {
         // Arrange: cria o estado que precisa permanecer intacto após a rejeição.
         criarRecursoDeTeste().then(({ id, payload: original }) => {

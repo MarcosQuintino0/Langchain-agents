@@ -33,12 +33,35 @@ Situações permitidas:
 
 Nenhum item pendente ou bloqueado é compatível com declaração de cobertura implementada completa.
 
+Quando os recursos compartilham um controller abstrato do backend, a profundidade por campo é
+declarada no manifesto e conferida contra um registro versionado de campeões — ver
+[Handlers compartilhados](handlers-compartilhados.md).
+
 Usar exatamente um estado por linha. Não criar router harness, serviço em memória ou outra API falsa para substituir uma aplicação indisponível. Nesse caso, registrar a execução como `não executado` ou `impedida pelo ambiente`.
 
 Cobertura e execução são dimensões diferentes. As três conclusões são cumulativas: cobertura exercitada completa exige antes cobertura implementada completa; suíte aprovada exige antes cobertura exercitada completa e todas as linhas aprovadas. Uma falha confirmada do produto pode deixar a linha exercitada, mas nunca aprovada; a suíte continua vermelha e o defeito deve ser relatado. `Não executado`, `impedida pelo ambiente`, `falhou por teste` e `inconclusiva` impedem considerar a linha exercitada. Linhas `não se aplica` usam `—` na execução.
 
 Categoria e execução não podem ser inferidas pelo texto do teste. Cada vínculo precisa apontar para
-uma prova específica do `it`, e `aprovado` só pode vir de execução real. A matriz deve ser escrita
+uma prova específica do `it`, e `aprovado` só pode vir de execução real. Em specs data-driven, o
+tooling resolve título e tag caso a caso a partir do array literal do loop — ver
+[Data-driven e tags dinâmicas](data-driven.md).
+
+### Onde a cobertura fica registrada
+
+O registro durável tem três pernas, e nenhuma delas é um documento em prosa:
+
+| Artefato | Papel | Mantido sincero por |
+| --- | --- | --- |
+| `_support/cobertura.json` | gabarito canônico: as 12 categorias por endpoint e as exceções por campo | gate (`QAAPI-021/022/024/025`) |
+| Tags `@endpoint`/`@cat`/`@campo` | a prova: ligam cada `it` à célula que ele cobre | gate (`QAAPI-020`) |
+| Relatório de `qa-cobertura.mjs` | a visão: declarada, exercitada, aprovada e lacuna | execução real + alertas de integridade |
+
+A matriz e o inventário são apresentados **no fechamento da resposta**, não persistidos como
+`inventario.md` ou `matriz-cobertura.md` no projeto. Um quarto artefato em Markdown duplica os três
+acima e, diferente deles, nenhum alerta o mantém atualizado: ele continua parecendo autoridade
+depois que o backend muda. O gate sinaliza esses arquivos com o aviso `QAAPI-035`. Se você quiser um
+desses documentos para um público específico, peça explicitamente — a regra veda a criação
+automática, não a criação sob pedido. A matriz deve ser escrita
 diretamente em Markdown; não criar gerador ou JSON intermediário.
 
 ## Oráculo mínimo

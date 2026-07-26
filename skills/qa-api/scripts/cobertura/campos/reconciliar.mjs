@@ -21,6 +21,7 @@ import {
   interpretarExcecao,
   justificativaFraca,
   motivoDaDispensaAutomatica,
+  motivoDaDispensaPorProfundidade,
   trechoDeDesconhecimento,
 } from "./regras.mjs";
 
@@ -101,6 +102,8 @@ export function reconciliarCampos({
   dirSchemas,
   verificarCobertura = true,
   exigir = false,
+  profundidade = "completa",
+  handlerCobertoPor,
 } = {}) {
   const errors = [];
   const linhas = [];
@@ -108,6 +111,17 @@ export function reconciliarCampos({
   const schemas = dirSchemas ?? localizarDiretorioDeSchemas(dirRecurso ?? ".");
 
   const add = (code, message, extra = {}) => errors.push({ code, message, ...extra });
+
+  // QAAPI-031: profundidade reduzida sem dizer onde a completa mora e o mesmo que apagar a
+  // exigencia. Com a referencia declarada, a reducao vira rastreavel em vez de invisivel.
+  // handlerCobertoPor e um NOME de recurso ("reason"), nao uma justificativa: exigir apenas
+  // que exista e nao seja vazio. Medir comprimento aqui reprovaria nome curto e valido.
+  if (profundidade === "contrato" && String(handlerCobertoPor ?? "").trim() === "") {
+    add(
+      "QAAPI-031",
+      `recurso com profundidade "contrato" precisa declarar "handlerCobertoPor" apontando o recurso em que o handler compartilhado foi exercido em profundidade completa`,
+    );
+  }
 
   for (const item of endpoints) {
     if (!item || typeof item.endpoint !== "string") continue;
@@ -170,7 +184,7 @@ export function reconciliarCampos({
 
     const celulas = [];
     for (const [campo, definicao] of campos) {
-      const aplicaveis = categoriasAplicaveis(definicao);
+      const aplicaveis = categoriasAplicaveis(definicao, profundidade);
       for (const cat of CATEGORIAS_DE_CAMPO) {
         if (!aplicaveis.includes(cat)) {
           celulas.push({
@@ -178,7 +192,10 @@ export function reconciliarCampos({
             campo,
             cat,
             estado: "dispensada",
-            motivo: motivoDaDispensaAutomatica(definicao),
+            motivo:
+              profundidade === "contrato"
+                ? motivoDaDispensaPorProfundidade(cat, handlerCobertoPor ?? "(nao declarado)")
+                : motivoDaDispensaAutomatica(definicao),
           });
           continue;
         }

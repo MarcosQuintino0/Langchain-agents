@@ -9,7 +9,7 @@
   },
   "scripts": {
     "validar": "node scripts/sincronizar-skills.mjs validar",
-    "test": "node --test tests/criar-release.test.mjs tests/publicar-atualizacoes.test.mjs tests/sincronizar-skills.test.mjs tests/skills/qa-api/reindex.test.mjs tests/skills/qa-api/structure.test.mjs tests/skills/qa-api/patterns.test.mjs tests/skills/qa-api/generated-suite-validator.test.mjs tests/skills/qa-api/cobertura.test.mjs tests/skills/qa-api/manifesto-gate.test.mjs tests/skills/qa-api/campos-gate.test.mjs tests/skills/qa-api/estrutura-gate.test.mjs tests/skills/qa-api/dinamicos.test.mjs",
+    "test": "node --test tests/criar-release.test.mjs tests/publicar-atualizacoes.test.mjs tests/sincronizar-skills.test.mjs tests/skills/qa-api/reindex.test.mjs tests/skills/qa-api/structure.test.mjs tests/skills/qa-api/patterns.test.mjs tests/skills/qa-api/generated-suite-validator.test.mjs tests/skills/qa-api/cobertura.test.mjs tests/skills/qa-api/manifesto-gate.test.mjs tests/skills/qa-api/campos-gate.test.mjs tests/skills/qa-api/estrutura-gate.test.mjs tests/skills/qa-api/dinamicos.test.mjs tests/skills/qa-api/handlers-gate.test.mjs",
     "docs:serve": "python -m mkdocs serve --open",
     "docs:build": "python -m mkdocs build --strict",
     "calcular-impacto": "node scripts/sincronizar-skills.mjs impacto --saida plano-impacto.json",

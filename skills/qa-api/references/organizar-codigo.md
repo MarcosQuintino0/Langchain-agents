@@ -166,8 +166,11 @@ cypress/e2e/apis/<recurso>/
   isolamento daquele sub-domínio.
 - Concentrar as invariantes idênticas a todos os endpoints — ausência de credencial, identificador
   malformado, método não permitido, envelope de erro comum — em um único `transversais.cy.js`,
-  percorrendo o catálogo `endpoints.js` com um caso resolvido por endpoint. Não repetir essas provas
-  dentro de cada sub-domínio nem dentro de cada `seguranca.cy.js`.
+  data-driven sobre uma **lista literal** de `"MÉTODO /rota"` no próprio spec (condição para o
+  resolvedor de títulos e tags, ver
+  [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md)); a invocação de cada endpoint é
+  resolvida no catálogo `endpoints.js`. Não repetir essas provas dentro de cada sub-domínio nem
+  dentro de cada `seguranca.cy.js`.
 
 ## Responsabilidade de cada arquivo
 
@@ -187,7 +190,7 @@ cypress/e2e/apis/<recurso>/
 | `validacoes.cy.js` | campos, tipos, formatos, limites, query inválida e transporte | fluxos positivos completos ou autorização |
 | `seguranca.cy.js` | autenticação, autorização, ownership, isolamento, controle positivo e ausência de efeito | repetição dos fluxos positivos em todos os perfis |
 | `<capacidade>.cy.js` | fluxo positivo e invariantes próprias de workflow, anexos ou outra capacidade coesa | validações e segurança já pertencentes aos specs-base |
-| `transversais.cy.js` | invariantes idênticas a todos os endpoints (sem credencial, id malformado, método não permitido, envelope de erro), data-driven sobre `endpoints.js` | fluxo positivo ou regra específica de um único endpoint |
+| `transversais.cy.js` | invariantes idênticas a todos os endpoints (sem credencial, id malformado, método não permitido, envelope de erro), data-driven sobre lista literal de endpoints com invocação via `endpoints.js` | fluxo positivo ou regra específica de um único endpoint |
 
 ## Quando criar cada módulo
 

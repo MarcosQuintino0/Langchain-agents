@@ -164,6 +164,21 @@ export function validarManifesto(dados, { arquivo, rawText, estrito = false } = 
   if (typeof dados?.recurso !== "string" || dados.recurso.trim() === "") {
     add("QAAPI-024", 'manifesto sem campo "recurso" (string nao vazia)');
   }
+  if (dados?.profundidade !== undefined && !["completa", "contrato"].includes(dados.profundidade)) {
+    add("QAAPI-024", '"profundidade" deve ser "completa" (padrao) ou "contrato"');
+  }
+  if (dados?.handlerCobertoPor !== undefined && typeof dados.handlerCobertoPor !== "string") {
+    add("QAAPI-024", '"handlerCobertoPor" deve ser o nome do recurso que exerceu o handler');
+  }
+  if (
+    dados?.handlerCompartilhado !== undefined &&
+    (typeof dados.handlerCompartilhado !== "string" || dados.handlerCompartilhado.trim() === "")
+  ) {
+    add(
+      "QAAPI-024",
+      '"handlerCompartilhado" deve ser o nome do handler generico do backend (ex.: "ServiceControllerAbstract")',
+    );
+  }
   const lista = Array.isArray(dados?.endpoints) ? dados.endpoints : null;
   if (!lista) {
     add("QAAPI-024", 'manifesto sem lista "endpoints"');

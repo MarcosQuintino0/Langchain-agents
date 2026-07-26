@@ -16,7 +16,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import { maskNonCode, stripComments } from "./codigo.mjs";
-import { blocosDataDriven, resolverTitulos } from "./dinamicos.mjs";
+import {
+  bindingsDoBloco,
+  blocoDoIt,
+  blocosDataDriven,
+  resolverTemplate,
+} from "./dinamicos.mjs";
 
 // Detecta chamadas de it/test/specify (e .only/.skip) com titulo em aspa ou crase.
 // Captura o nome (grupo 1) e a aspa de abertura (grupo 2).
@@ -94,15 +99,26 @@ export function parseTagString(texto) {
 
 // Procura, no bloco de comentarios // contiguo acima do it, a primeira linha que carrega
 // uma tag. Linhas em branco sao puladas (igual ao gate); uma linha de codigo encerra o bloco.
+// Devolve tambem o texto bruto da linha: e nele que uma tag dinamica carrega os ${...}.
 function lerTagAcima(linhas, linhaDoIt) {
   for (let indice = linhaDoIt - 1; indice >= 0; indice -= 1) {
     const bruto = linhas[indice].trim();
     if (bruto === "") continue;
     if (!bruto.startsWith("//")) break;
     const conteudo = bruto.replace(/^\/\/+\s?/, "");
-    if (/@endpoint|@cat|@campo|@alvo/.test(conteudo)) return parseTagString(conteudo);
+    if (/@endpoint|@cat|@campo|@alvo/.test(conteudo)) {
+      return { ...parseTagString(conteudo), textoBruto: conteudo };
+    }
   }
-  return { endpoint: null, cats: [], catsInvalidas: [], campos: [], alvo: null, temTag: false };
+  return {
+    endpoint: null,
+    cats: [],
+    catsInvalidas: [],
+    campos: [],
+    alvo: null,
+    temTag: false,
+    textoBruto: undefined,
+  };
 }
 
 // Extrai uma entrada por it REAL (nao comentado, nao dentro de string) no source.
@@ -142,15 +158,46 @@ export function extrairTags(source, arquivo = "") {
       alvo: tag.alvo,
       semTag: !tag.temTag,
     };
+    const tagDinamica = typeof tag.textoBruto === "string" && tag.textoBruto.includes("${");
 
-    const resolvidos = resolverTitulos(titulo, source, match.index, blocos);
-    if (resolvidos) {
-      for (const resolvido of resolvidos) {
-        entradas.push({ ...base, titulo: resolvido, tituloTemplate: titulo, dataDriven: true });
+    // Resolucao data-driven: titulo e tag saem do MESMO binding, caso a caso, para a celula
+    // do relatorio (endpoint x cat x campo) acompanhar a execucao que o Cypress produz.
+    const bloco = blocoDoIt(match.index, blocos);
+    const bindings = bloco && titulo.includes("${") ? bindingsDoBloco(bloco) : undefined;
+    const titulos = bindings?.map((binding) => resolverTemplate(titulo, binding));
+    const titulosValidos =
+      titulos !== undefined &&
+      titulos.every((resolvido) => resolvido !== undefined) &&
+      new Set(titulos).size === titulos.length;
+
+    if (titulosValidos) {
+      for (let indice = 0; indice < titulos.length; indice += 1) {
+        let tagDoCaso = tag;
+        let tagNaoResolvida = false;
+        if (tagDinamica) {
+          const linhaResolvida = resolverTemplate(tag.textoBruto, bindings[indice]);
+          if (linhaResolvida === undefined) tagNaoResolvida = true;
+          else tagDoCaso = parseTagString(linhaResolvida);
+        }
+        entradas.push({
+          ...base,
+          endpoint: tagDoCaso.endpoint,
+          cats: tagDoCaso.cats,
+          campos: tagDoCaso.campos ?? [],
+          alvo: tagDoCaso.alvo,
+          semTag: !tagDoCaso.temTag,
+          titulo: titulos[indice],
+          tituloTemplate: titulo,
+          dataDriven: true,
+          ...(tagNaoResolvida ? { tagDinamicaNaoResolvida: true } : {}),
+        });
       }
       continue;
     }
-    entradas.push({ ...base, titulo });
+
+    // Tag com ${...} fora de um bloco resolvivel nao rastreia celula nenhuma: o flag deixa
+    // o gate reprovar em vez de aceitar uma tag que nunca casa com endpoint real.
+    entradas.push({ ...base, titulo, ...(tagDinamica ? { tagDinamicaNaoResolvida: true } : {}) });
   }
   return entradas;
 }

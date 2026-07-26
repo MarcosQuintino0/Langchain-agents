@@ -159,6 +159,51 @@ it("deve rejeitar priority textual onde o contrato declara inteiro", () => {});
 Nomes compostos seguem o caminho do schema (`pk.id`). Quando o sufixo identificar um único campo, o
 gate aceita a forma curta (`@campo id` casa com `pk.id`).
 
+## Data-driven e tags dinâmicas
+
+**Regra de decisão:** mesma ação e mesmo oráculo, só muda o dado → loop `forEach` sobre lista
+literal no próprio spec. Muda a semântica do que se prova → `it` explícito.
+
+- **Sempre data-driven:** invariantes transversais idênticas a todos os endpoints (`CAT-08` de
+  `transversais.cy.js`) e varreduras por campo de `CAT-02`, `CAT-03` e `CAT-04`. Escrever dezenas de
+  `it` iguais à mão onde só o dado varia é cópia com variável trocada: infla o spec e esconde o caso
+  divergente.
+- **Nunca data-driven:** fluxos principais (`CAT-01`), regras de negócio e transições (`CAT-07`) e
+  qualquer cenário com preparação ou comprovação próprias. Forçá-los numa tabela produz lógica com
+  `if` por caso — o oráculo some do spec.
+
+Dentro de um loop, título e tag interpolam a variável do caso, e o tooling resolve os dois
+estaticamente, caso a caso — o relatório enxerga uma célula por execução real, igual à forma
+expandida:
+
+```js
+[
+  "GET /crm/recursos/all",
+  "POST /crm/recursos/insert",
+].forEach((endpoint) => {
+  // @endpoint ${endpoint}  @cat CAT-08  @alvo sem-credencial
+  it(`deve bloquear ${endpoint} sem credencial`, () => {
+    invocarDoCatalogo(endpoint, { autenticado: false, failOnError: false }).then((resposta) => {
+      RecursoAssert.semAutenticacao(resposta);
+    });
+  });
+});
+```
+
+Condições que o resolvedor exige (e o gate reprova quando faltam, `QAAPI-034`):
+
+- o array é **literal e vive no próprio spec** — array importado, `const` nomeada, `.filter(...)` ou
+  spread não são legíveis estaticamente e invalidam o bloco;
+- o título do `it` é template e resolve único por caso — é ele que casa com o `report.json`;
+- a interpolação usa identificador simples ou acesso pontilhado (`${campo}`, `${caso.rota}`) — sem
+  expressões.
+
+Em varredura por campo, usar `@campo ${campo}` por iteração em vez de acumular todos os campos numa
+única tag: cada caso deve provar exatamente o campo que exercitou. O corpo do loop segue as mesmas
+regras de qualquer teste — AAA reconhecível, oráculo visível, mensagem diagnóstica com o dado do
+caso. Não criar DSL própria (`testarCrudPadrao(...)`) para "economizar" além disso: abstração que
+esconde ação e oráculo custa mais em manutenção do que economiza em linhas.
+
 ## Documentação viva, AAA e comentários intencionais
 
 Iniciar cada arquivo `*.cy.js` com uma descrição curta antes dos imports. O cabeçalho deve orientar
@@ -375,7 +420,7 @@ o título resolvido de cada caso, não o template com `${...}`.
 
 - Fazer cada `it` executar sozinho e não depender da ordem ou do resultado de outro teste.
 - Gerar dados únicos por execução ou obter um valor livre de forma determinística.
-- Não compartilhar IDs por `Cypress.env`, variável global mutável ou efeito de teste anterior.
+- Não compartilhar IDs por `Cypress.env`, variável global mutável ou efeito de teste anterior. Id de registro preexistente vira constante na factory com comentário de procedência, ou `fixtures/massas/<recurso>.json`; o gate reprova `Cypress.env` em `factories.js` (`QAAPI-030`).
 - Registrar recurso criado para cleanup antes de qualquer assertion que possa interromper o fluxo.
 - Executar cleanup em `afterEach` ou mecanismo equivalente, inclusive após falha normal do teste. Se uma interrupção ou refresh puder impedir o hook e afetar o próximo teste, reconciliar ou resetar a massa antes desse próximo teste.
 - Restaurar configuração global ao valor anterior em vez de apenas apagá-la.

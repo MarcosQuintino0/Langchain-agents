@@ -18,10 +18,11 @@ import {
 import { fileURLToPath } from "node:url";
 
 import { canStartRegex, maskNonCode, stripComments } from "./cobertura/codigo.mjs";
-import { parseTagString, percorrerSpecs } from "./cobertura/tags.mjs";
+import { extrairTags, parseTagString, percorrerSpecs } from "./cobertura/tags.mjs";
 import { caminhoManifesto, validarManifesto } from "./cobertura/manifesto.mjs";
 import { validarCamposDoManifesto } from "./cobertura/campos/index.mjs";
-import { validarEstrutura } from "./cobertura/estrutura.mjs";
+import { validarEstrutura, validarMassaDeAmbiente } from "./cobertura/estrutura.mjs";
+import { validarHandlers } from "./cobertura/handlers.mjs";
 
 // Subpastas do recurso que contem specs — sao os sub-dominios reais em disco. _support
 // guarda infraestrutura compartilhada e nunca e um sub-dominio.
@@ -117,6 +118,16 @@ Opcoes:
 Cobertura por campo (QAAPI-025/026/027):
   O denominador vem das properties do schema declarado em "schemaEntrada"; a prova vem da
   tag "@campo" nos specs; o que nao for testado precisa de excecao por campo em "campos".
+
+Documentos de cobertura (QAAPI-035):
+  inventario.md, matriz-cobertura.md e equivalentes no recurso geram aviso: o registro
+  duravel e o manifesto + tags + relatorio; a matriz vai no fechamento da resposta.
+
+Handlers compartilhados e data-driven (QAAPI-032/033/034):
+  Profundidade reduzida ("contrato") e conferida contra .agents/config/qa-api/handlers.json
+  (QAAPI-032). Campeao com CAT-02/CAT-04 pendente/bloqueada gera aviso ao herdeiro — erro
+  com --manifesto-estrito (QAAPI-033). Tag com \${...} so e aceita em forEach sobre array
+  literal do proprio spec, resolvida caso a caso (QAAPI-034).
 
 Exemplos:
   node validar-suite-gerada.mjs cypress/e2e/apis/pedidos
@@ -778,9 +789,30 @@ function isEmptyTestCallback(argument) {
   );
 }
 
+// Documentos de cobertura em Markdown dentro do recurso. O nome importa: README.md e o
+// cabecalho de um sub-dominio continuam livres — o alvo e a copia da matriz/inventario.
+const DOCS_DE_COBERTURA = /^(invent[aá]rio|inventario|matriz(?:-de)?(?:-cobertura)?|cobertura)\.md$/i;
+
+// QAAPI-035: matriz e inventario persistidos duplicam o gabarito (_support/cobertura.json),
+// as tags e o relatorio HTML — e, ao contrario dos tres, nenhum alerta de integridade os
+// mantem sinceros: seguem parecendo autoridade depois que o backend muda. Aviso, nao erro:
+// suites anteriores a esta regra nao devem falhar por um arquivo a mais.
+function avisarDocsDeCobertura(root, warnings) {
+  for (const caminho of filesUnder(root)) {
+    if (!DOCS_DE_COBERTURA.test(basename(caminho))) continue;
+    warnings.push({
+      code: "QAAPI-035",
+      message:
+        "documento de cobertura em Markdown no recurso: o gabarito canonico e _support/cobertura.json, a prova sao as tags e a visao e o relatorio de qa-cobertura.mjs. Apresente inventario e matriz no fechamento da resposta e remova o arquivo, salvo pedido explicito do usuario",
+      file: normalizePath(relative(root, caminho)),
+    });
+  }
+}
+
 // Valida o manifesto (gabarito) do recurso: QAAPI-021/022/024 (categorias) e
 // QAAPI-025/026/027 (campos).
-function validarGabarito(root, options, errors) {
+function validarGabarito(root, options, errors, warnings = []) {
+  avisarDocsDeCobertura(root, warnings);
   const manifestoPath = caminhoManifesto(root);
   const rel = normalizePath(relative(root, manifestoPath));
   if (!existsSync(manifestoPath)) {
@@ -824,10 +856,31 @@ function validarGabarito(root, options, errors) {
   });
   for (const erro of campos.errors) errors.push(erro);
 
+  // QAAPI-032: profundidade reduzida ou handler compartilhado declarado precisam bater com
+  // o registro versionado .agents/config/qa-api/handlers.json (campeao unico por handler).
+  // QAAPI-033: herdeiro coerente ainda recebe aviso (erro no modo estrito) se a prova do
+  // campeao tiver CAT-02/CAT-04 pendente/bloqueada.
+  const handlers = validarHandlers({
+    manifesto: dados,
+    dirRecurso: root,
+    estrito: options.manifestStrict ?? false,
+  });
+  for (const erro of handlers.errors) errors.push({ file: rel, ...erro });
+  for (const aviso of handlers.warnings ?? []) warnings.push({ file: rel, ...aviso });
+
   // Estrutura declarada: o mapa de sub-dominios precisa bater com as pastas reais e cada
   // agrupamento precisa de justificativa.
   const estrutura = validarEstrutura(dados, { pastasComSpecs: subDominiosEmDisco(root) });
   for (const erro of estrutura.errors) errors.push({ ...erro, file: rel });
+
+  // QAAPI-030: massa de negocio lida do ambiente dentro das factories do recurso.
+  const factories = filesUnder(root)
+    .filter((caminho) => basename(caminho) === "factories.js")
+    .map((caminho) => ({
+      caminho: normalizePath(relative(root, caminho)),
+      conteudo: readFileSync(caminho, "utf8"),
+    }));
+  for (const erro of validarMassaDeAmbiente(factories).errors) errors.push(erro);
 }
 
 export function validateSuite(directory, options = {}) {
@@ -845,7 +898,7 @@ export function validateSuite(directory, options = {}) {
 
   // Modo gabarito: valida apenas o manifesto, sem exigir specs (fase de planejamento).
   if (options.manifestOnly) {
-    validarGabarito(root, options, errors);
+    validarGabarito(root, options, errors, warnings);
     errors.sort((left, right) =>
       `${left.file ?? ""}:${left.line ?? 0}:${left.code}`.localeCompare(
         `${right.file ?? ""}:${right.line ?? 0}:${right.code}`,
@@ -1073,6 +1126,23 @@ export function validateSuite(directory, options = {}) {
         }
       }
 
+      // QAAPI-034: tag com ${...} que o resolvedor estatico nao consegue expandir nao
+      // rastreia celula nenhuma — o relatorio nunca casaria a tag com um endpoint real.
+      // Reprovar aqui forca a forma resolvivel (lista literal no proprio spec), em vez de
+      // aceitar em silencio uma cobertura que so parece rastreada.
+      const linhasJaApontadas = new Set();
+      for (const entrada of extrairTags(source, relativePath)) {
+        if (!entrada.tagDinamicaNaoResolvida || linhasJaApontadas.has(entrada.linha)) continue;
+        linhasJaApontadas.add(entrada.linha);
+        addError(
+          errors,
+          "QAAPI-034",
+          'tag dinamica nao resolvivel: "${...}" na tag exige um forEach sobre array literal no proprio spec, com titulo template resolvido; array importado, .filter() ou expressao nao permitem expandir a tag por caso',
+          relativePath,
+          entrada.linha,
+        );
+      }
+
       // QAAPI-019: parametro de callback de uma letra em .then esconde o dominio (ex.: .then((r) => ...)).
       const parametroOpacoThen = /\.then\(\s*\(\s*([a-z])\s*\)\s*=>/g;
       let opaco;
@@ -1165,7 +1235,7 @@ export function validateSuite(directory, options = {}) {
   }
 
   // Gate do manifesto (gabarito): valida sempre que existir; opcionalmente exige que exista.
-  validarGabarito(root, options, errors);
+  validarGabarito(root, options, errors, warnings);
 
   errors.sort((left, right) =>
     `${left.file ?? ""}:${left.line ?? 0}:${left.code}`.localeCompare(

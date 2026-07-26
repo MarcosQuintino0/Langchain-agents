@@ -70,6 +70,8 @@ export function validarCamposDoManifesto(
     dirSchemas,
     verificarCobertura,
     exigir,
+    profundidade: dados?.profundidade === "contrato" ? "contrato" : "completa",
+    handlerCobertoPor: dados?.handlerCobertoPor,
   });
 
   const linhaDe = (trecho) => {

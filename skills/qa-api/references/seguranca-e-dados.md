@@ -25,6 +25,14 @@ Usar esta referência para endpoints protegidos, mutações, dados sensíveis ou
 - Gerar namespace ou chave única por execução.
 - Não depender de dados compartilhados cujo estado possa mudar fora do teste.
 - Criar a massa necessária ao cenário ou usar fixture estável explicitamente aprovada.
+- Quando o cenário depender de um registro que a suíte **não consegue criar** — uma FK de outra
+  entidade, por exemplo —, o identificador vira **constante nomeada na factory do recurso**, com
+  comentário de procedência dizendo de onde o valor veio e como reconfirmá-lo. Promover para
+  `fixtures/massas/<recurso>.json` quando for um conjunto de valores ou quando mais de um recurso
+  usar os mesmos dados. Nunca ler esse identificador de `Cypress.env` (`QAAPI-030`): o `.env` fica
+  reservado a URL, credencial, token e chave de execução — o que é segredo ou muda de verdade por
+  ambiente. Um id de negócio ali torna a suíte não-executável para quem não recebeu a variável, e a
+  falha só aparece na primeira execução — que, sem disciplina, costuma nunca acontecer.
 - Não fazer testes dependerem da ordem de execução.
 - Serializar somente quando um recurso global não puder ser isolado e a execução segura estiver confirmada.
 

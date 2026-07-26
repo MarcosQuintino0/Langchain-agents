@@ -20,6 +20,13 @@
 | Categoria de teste | Área do catálogo aplicada a um endpoint, como fluxo principal, validação, segurança ou paginação. |
 | Situação de cobertura | `coberta`, `não se aplica`, `bloqueada` ou `pendente` para uma combinação de endpoint e categoria. |
 | Oráculo | Regra usada pelo teste para decidir se o comportamento observado está correto. |
+| Handler compartilhado | Controller abstrato do backend do qual vários recursos herdam os mesmos endpoints. |
+| Campeão | Recurso que prova um handler compartilhado em profundidade completa, para os demais herdarem essa prova. |
+| Registro de handlers | `.agents/config/qa-api/handlers.json`, que declara o campeão de cada handler compartilhado. |
+| Profundidade | Quanto cada recurso cobra por campo: `completa` no campeão, `contrato` em quem herda a prova dele. |
+| Data-driven | Teste escrito uma vez e executado N vezes sobre uma tabela de dados (`forEach` sobre array literal). |
+| Tag dinâmica | Linha de tag com `${...}` dentro de um loop data-driven, resolvida caso a caso pelo tooling. |
+| Lista literal | Array escrito no próprio spec, sem import ou expressão — a única forma que o resolvedor aceita. |
 | Cleanup | Remoção da massa criada ou restauração do estado alterado pelo teste. |
 | Contrato normativo | Fonte aprovada que define o comportamento esperado, como OpenAPI ou requisito formal. |
 | Sincronizador | Script que valida, resolve, copia, gera lock e calcula impacto. |

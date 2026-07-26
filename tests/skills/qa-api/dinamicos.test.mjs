@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 
 import {
+  bindingsDoBloco,
   blocosDataDriven,
   lerArrayLiteral,
   resolverTemplate,
@@ -9,6 +13,7 @@ import {
 } from "../../../skills/qa-api/scripts/cobertura/dinamicos.mjs";
 import { extrairTags } from "../../../skills/qa-api/scripts/cobertura/tags.mjs";
 import { alertasDeIntegridade } from "../../../skills/qa-api/scripts/cobertura/integridade.mjs";
+import { validateSuite } from "../../../skills/qa-api/scripts/validar-suite-gerada.mjs";
 
 // ---------------------------------------------------------------------------
 // Parser de literal: resolve o que e certo, desiste do resto
@@ -146,6 +151,224 @@ test("titulos resolvidos colidindo invalidam o bloco (nao daria para distinguir 
   });`;
   const offsetDoIt = spec.indexOf("it(`");
   assert.equal(resolverTitulos("x ${rotulo}", spec, offsetDoIt), undefined);
+});
+
+// ---------------------------------------------------------------------------
+// Bindings: parametro identificador, indice e lista de strings
+// ---------------------------------------------------------------------------
+
+test("lista de strings com parametro identificador resolve titulo e binding", () => {
+  const spec = `[
+    "GET /crm/x/all",
+    "POST /crm/x/insert",
+  ].forEach((endpoint) => {
+    it(\`deve bloquear \${endpoint} sem credencial\`, () => { invocar(endpoint); });
+  });`;
+  const blocos = blocosDataDriven(spec);
+  assert.equal(blocos.length, 1);
+  assert.deepEqual(bindingsDoBloco(blocos[0]), [
+    { endpoint: "GET /crm/x/all" },
+    { endpoint: "POST /crm/x/insert" },
+  ]);
+
+  const offsetDoIt = spec.indexOf("it(`");
+  assert.deepEqual(resolverTitulos("deve bloquear ${endpoint} sem credencial", spec, offsetDoIt), [
+    "deve bloquear GET /crm/x/all sem credencial",
+    "deve bloquear POST /crm/x/insert sem credencial",
+  ]);
+});
+
+test("segundo parametro identificador recebe o indice, como no proprio JavaScript", () => {
+  const comIdentificador = blocosDataDriven(`["a", "b"].forEach((caso, indice) => {
+    it(\`x \${caso} \${indice}\`, () => {});
+  });`);
+  assert.deepEqual(bindingsDoBloco(comIdentificador[0]), [
+    { caso: "a", indice: 0 },
+    { caso: "b", indice: 1 },
+  ]);
+
+  const comDestructuring = blocosDataDriven(`[{ campo: "id" }].forEach(({ campo }, posicao) => {
+    it(\`x \${campo} \${posicao}\`, () => {});
+  });`);
+  assert.deepEqual(bindingsDoBloco(comDestructuring[0]), [{ campo: "id", posicao: 0 }]);
+});
+
+// ---------------------------------------------------------------------------
+// Tags dinamicas resolvidas por caso
+// ---------------------------------------------------------------------------
+
+const SPEC_TAG_DINAMICA = `describe("x", () => {
+  [
+    "GET /crm/x/all",
+    "POST /crm/x/insert",
+  ].forEach((endpoint) => {
+    // @endpoint \${endpoint}  @cat CAT-08  @alvo sem-credencial
+    it(\`deve bloquear \${endpoint} sem credencial\`, () => {
+      invocar(endpoint);
+    });
+  });
+});
+`;
+
+test("tag com \\${...} e resolvida caso a caso: cada entrada rastreia o proprio endpoint", () => {
+  const entradas = extrairTags(SPEC_TAG_DINAMICA, "transversais.cy.js");
+
+  assert.equal(entradas.length, 2);
+  assert.deepEqual(
+    entradas.map((entrada) => entrada.endpoint),
+    ["GET /crm/x/all", "POST /crm/x/insert"],
+    "a tag deixa de ser uma so para o loop: vira uma por caso",
+  );
+  for (const entrada of entradas) {
+    assert.deepEqual(entrada.cats, ["CAT-08"]);
+    assert.equal(entrada.alvo, "sem-credencial");
+    assert.equal(entrada.dataDriven, true);
+    assert.equal(entrada.tagDinamicaNaoResolvida, undefined);
+  }
+});
+
+test("@campo \\${campo} por iteracao substitui o lump de todos os campos numa tag so", () => {
+  const spec = `[
+    { campo: "description", tipo: "string" },
+    { campo: "pk.id", tipo: "number" },
+  ].forEach(({ campo, tipo }) => {
+    // @endpoint POST /crm/x/insert  @cat CAT-03  @campo \${campo}  @alvo tipo-incompativel
+    it(\`deve recusar \${campo} em tipo incompativel (\${tipo})\`, () => { usar(campo); });
+  });
+`;
+  const entradas = extrairTags(spec, "validacoes.cy.js");
+  assert.deepEqual(
+    entradas.map((entrada) => entrada.campos),
+    [["description"], ["pk.id"]],
+    "cada caso prova exatamente o campo que exercitou",
+  );
+});
+
+test("celulas identicas: o spec expandido e o data-driven produzem a mesma cobertura", () => {
+  const expandido = `describe("x", () => {
+  // @endpoint GET /crm/x/all  @cat CAT-08  @alvo sem-credencial
+  it("deve bloquear GET /crm/x/all sem credencial", () => { invocar("GET /crm/x/all"); });
+
+  // @endpoint POST /crm/x/insert  @cat CAT-08  @alvo sem-credencial
+  it("deve bloquear POST /crm/x/insert sem credencial", () => { invocar("POST /crm/x/insert"); });
+});
+`;
+  const celula = ({ endpoint, cats, alvo, titulo }) => ({ endpoint, cats, alvo, titulo });
+  assert.deepEqual(
+    extrairTags(SPEC_TAG_DINAMICA, "t.cy.js").map(celula),
+    extrairTags(expandido, "t.cy.js").map(celula),
+    "compressao muda a sintaxe da prova, nunca a aritmetica da cobertura",
+  );
+});
+
+test("tag dinamica sem bloco resolvivel ganha o flag, nunca passa em silencio", () => {
+  // Array importado: quantos casos existem nao e legivel estaticamente.
+  const importado = extrairTags(
+    `ENDPOINTS.forEach((endpoint) => {
+    // @endpoint \${endpoint}  @cat CAT-08
+    it(\`deve bloquear \${endpoint}\`, () => { invocar(endpoint); });
+  });`,
+    "transversais.cy.js",
+  );
+  assert.equal(importado.length, 1);
+  assert.equal(importado[0].tagDinamicaNaoResolvida, true);
+
+  // Titulo estatico dentro do loop: sem fan-out de titulo nao ha caso para resolver a tag.
+  const tituloEstatico = extrairTags(
+    `["a"].forEach((caso) => {
+    // @endpoint POST /x/\${caso}  @cat CAT-01
+    it("titulo fixo", () => { usar(caso); });
+  });`,
+    "crud.cy.js",
+  );
+  assert.equal(tituloEstatico[0].tagDinamicaNaoResolvida, true);
+});
+
+test("tag estatica dentro de bloco data-driven segue exatamente como antes", () => {
+  const entradas = extrairTags(SPEC_RESOLVIVEL, "validacoes.cy.js");
+  for (const entrada of entradas) {
+    assert.equal(entrada.tagDinamicaNaoResolvida, undefined);
+    assert.equal(entrada.endpoint, "POST /x");
+  }
+});
+
+// ---------------------------------------------------------------------------
+// QAAPI-034 no gate
+// ---------------------------------------------------------------------------
+
+function recursoTemporario(context, conteudoDoSpec) {
+  const raiz = mkdtempSync(join(tmpdir(), "qa-api-tag-dinamica-"));
+  context.after(() => rmSync(raiz, { recursive: true, force: true }));
+  mkdirSync(join(raiz, "_support"), { recursive: true });
+  writeFileSync(join(raiz, "validacoes.cy.js"), conteudoDoSpec, "utf8");
+  return raiz;
+}
+
+test("QAAPI-034: gate reprova tag dinamica irresolvivel e aceita a forma literal", (context) => {
+  const irresolvivel = recursoTemporario(
+    context,
+    `import { Api } from "./_support/api";
+CAMPOS.forEach((campo) => {
+  // @endpoint POST /x  @cat CAT-02  @campo \${campo}  @alvo omissao
+  it(\`deve recusar sem \${campo}\`, () => { Api.criar(campo); });
+});
+`,
+  );
+  const reprovado = validateSuite(irresolvivel, { baseSpecs: [] });
+  assert.ok(
+    reprovado.errors.some((erro) => erro.code === "QAAPI-034"),
+    JSON.stringify(reprovado.errors),
+  );
+
+  const literal = recursoTemporario(
+    context,
+    `import { Api } from "./_support/api";
+[
+  "description",
+  "sigla",
+].forEach((campo) => {
+  // @endpoint POST /x  @cat CAT-02  @campo \${campo}  @alvo omissao
+  it(\`deve recusar sem \${campo}\`, () => { Api.criar(campo); });
+});
+`,
+  );
+  const aprovado = validateSuite(literal, { baseSpecs: [] });
+  assert.equal(
+    aprovado.errors.some((erro) => erro.code === "QAAPI-034"),
+    false,
+    JSON.stringify(aprovado.errors),
+  );
+});
+
+// ---------------------------------------------------------------------------
+// QAAPI-035 — documento de cobertura persistido
+// ---------------------------------------------------------------------------
+
+test("QAAPI-035: matriz/inventario no recurso viram aviso; README e specs nao", (context) => {
+  const raiz = recursoTemporario(
+    context,
+    `import { Api } from "./_support/api";
+// @endpoint POST /x  @cat CAT-01  @alvo criacao
+it("deve criar o recurso", () => { Api.criar(); });
+`,
+  );
+  writeFileSync(join(raiz, "_support", "inventario.md"), "# Inventario\n", "utf8");
+  writeFileSync(join(raiz, "_support", "matriz-cobertura.md"), "# Matriz\n", "utf8");
+  writeFileSync(join(raiz, "README.md"), "# Como rodar\n", "utf8");
+
+  const resultado = validateSuite(raiz, { baseSpecs: [] });
+  const avisos = (resultado.warnings ?? []).filter((aviso) => aviso.code === "QAAPI-035");
+  assert.deepEqual(
+    avisos.map((aviso) => aviso.file).sort(),
+    ["_support/inventario.md", "_support/matriz-cobertura.md"],
+    "README nao e copia do gabarito e nao deve ser sinalizado",
+  );
+  assert.match(avisos[0].message, /_support\/cobertura\.json/);
+  assert.equal(
+    resultado.errors.some((erro) => erro.code === "QAAPI-035"),
+    false,
+    "aviso, nunca erro: suite anterior a regra nao pode falhar por um arquivo a mais",
+  );
 });
 
 // ---------------------------------------------------------------------------

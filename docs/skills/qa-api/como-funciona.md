@@ -40,6 +40,12 @@ O catálogo possui 12 áreas:
 
 Cada área é avaliada para cada endpoint. Uma categoria só recebe “não se aplica” quando as fontes provam a ausência da capacidade.
 
+Quando vários recursos herdam os mesmos endpoints de um controller abstrato do backend, as
+categorias 2 e 4 provariam o mesmo código em cada recurso. A skill evita essa duplicação com o
+registro de campeões descrito em [Handlers compartilhados](handlers-compartilhados.md): um recurso
+prova o handler a fundo e os demais herdam essa prova, mantendo por entidade apenas o que é próprio
+delas.
+
 ### 3. Oráculos
 
 A skill usa quatro formas de comprovação:
@@ -85,5 +91,6 @@ Os testes seguem as convenções do consumidor, usam massa isolada, não depende
 - `references/organizar-codigo.md`: arquitetura padrão e responsabilidade de cada módulo.
 - `assets/cypress-api-base/`: scaffold opcional, coerente e adaptável para projetos sem padrão equivalente.
 - `scripts/validar-suite-gerada.mjs`: gate estrutural para suítes baseadas no scaffold.
+- `scripts/cobertura/handlers.mjs`: registro de handlers compartilhados e reconciliação de profundidade (`QAAPI-032`).
 - demais referências: preparo, implementação, organização, segurança, revisão e análise de execução.
 - `scripts/qa-reindex.mjs`: integração opcional com o estado Graphify.

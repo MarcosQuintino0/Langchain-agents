@@ -27,6 +27,22 @@ Aplicar este catálogo inteiro a cada endpoint inventariado. O catálogo define 
 - Testar separadamente campos e partições com regras próprias. Só compartilhar cenário quando preparação, ação e oráculos realmente comprovarem todos eles.
 - Usar `não se aplica` somente quando a fonte ou o código provar que a capacidade não existe naquele endpoint.
 - **`CAT-02`, `CAT-03` e `CAT-04` são reconciliadas campo a campo.** O denominador são os campos do schema declarado em `schemaEntrada` (manifesto); a prova é a tag `@campo` no `it`; o que não for testado precisa de uma exceção **por campo** em `campos`. Campo sem teste e sem exceção é lacuna (`QAAPI-025`), não silêncio. Uma decisão que vale para o endpoint inteiro não dispensa os campos individualmente.
+- **A profundidade por campo é declarada, não presumida.** Em produto cujos recursos compartilham
+  o mesmo handler genérico, repetir `CAT-02` e `CAT-04` campo a campo em cada recurso prova o mesmo
+  comportamento dezenas de vezes. O manifesto declara `profundidade`: `completa` (padrão, tudo por
+  campo) no recurso que exerce o handler a fundo, e `contrato` nos demais, em que só `CAT-03` é
+  cobrada por campo — o tipo é o que varia entre entidades. Usar `contrato` exige declarar
+  `handlerCobertoPor` com o recurso que fez a profundidade completa (`QAAPI-031`); reduzir sem
+  dizer onde a prova mora é apagar a exigência.
+- **A decisão de profundidade mora no registro de handlers, não na memória de quem gerou.** O
+  arquivo versionado `.agents/config/qa-api/handlers.json` do projeto consumidor registra, por
+  handler genérico, o recurso campeão que fez a prova completa e onde ela mora (`provaEm`). O
+  primeiro recurso de um handler declara `handlerCompartilhado` no manifesto, usa `completa` e se
+  registra como campeão; os seguintes leem o registro e usam `contrato` com `handlerCobertoPor`
+  igual ao campeão registrado. O gate confronta manifesto e registro (`QAAPI-032`): `contrato`
+  sem campeão registrado, campeão sem registro e prova completa duplicada reprovam. A dispensa
+  não vale para campo cuja validação o controller sobrescreve do handler genérico: nesse campo a
+  profundidade volta a ser completa, porque o código exercido deixa de ser o do campeão.
 - **Desconhecimento não fecha categoria.** Justificativa como "sem enum/formato declarado", "a entidade não declara limite" ou "a regra vive na dependência compilada" descreve o limite de quem investigou, não a inexistência da capacidade: sustenta `pendente` ou `bloqueada`, nunca `não se aplica` (`QAAPI-026`). A diferença aparece no relatório — `não se aplica` lê-se como "conferido, nada a fazer"; `bloqueada` lê-se como "não foi possível verificar".
 - Usar `bloqueada` quando a categoria se aplica, mas um impedimento objetivo impede analisar ou implementar o alvo. Se falta ambiente, credencial ou massa apenas para executar um teste já implementado, registrar o impedimento na execução, não na cobertura.
 - Manter `pendente` quando ainda faltar leitura, decisão ou implementação. Durante o planejamento, todo subcaso aplicável começa pendente.
