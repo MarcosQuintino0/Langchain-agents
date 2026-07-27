@@ -21,6 +21,31 @@ function falhar(mensagem) {
   throw new Error(mensagem);
 }
 
+/** Alinha pares rótulo/valor para o estado observado ficar legível no log da job. */
+function alinhar(pares) {
+  const largura = Math.max(...pares.map(([rotulo]) => rotulo.length));
+  return pares.map(([rotulo, valor]) => `  ${rotulo.padEnd(largura, " ")}   ${valor}`);
+}
+
+/**
+ * Interrompe a release explicando o que aconteceu, o estado observado e a saída.
+ *
+ * Toda falha aqui acontece depois do merge, quando quem está lendo o log
+ * normalmente está com pressa. A mensagem precisa resolver sozinha, sem exigir
+ * que a pessoa abra o código ou a documentação.
+ */
+function bloquear(titulo, linhas) {
+  falhar([`Release bloqueada: ${titulo}`, "", ...linhas].join("\n"));
+}
+
+const COMO_SUBIR_A_VERSAO = [
+  "Corrija em um MR novo para a branch padrão:",
+  "",
+  "  npm run versao:patch    correção compatível",
+  "  npm run versao:minor    nova capacidade ou skill nova",
+  "  npm run versao:major    mudança incompatível",
+];
+
 async function lerJson(caminhoArquivo) {
   try {
     return JSON.parse(await sistemaArquivos.readFile(caminhoArquivo, "utf8"));
@@ -49,22 +74,53 @@ export function extrairVersaoRelease(manifesto, lock) {
   const versao = manifesto?.version;
   validarSemVer(versao);
   const versaoLock = lock?.packages?.[""]?.version || lock?.version;
+
   if (versaoLock !== versao) {
-    falhar(`package-lock.json usa ${versaoLock || "versão ausente"}, mas package.json usa ${versao}.`);
+    bloquear("package.json e package-lock.json divergem.", [
+      ...alinhar([
+        ["package.json", versao],
+        ["package-lock.json", versaoLock || "versão ausente"],
+      ]),
+      "",
+      "Os dois manifests precisam declarar a mesma versão.",
+      "Use o comando de versão em vez de editar à mão — ele atualiza os dois:",
+      "",
+      "  npm run versao:minor",
+    ]);
   }
+
   return { versao, tag: `v${versao}` };
 }
 
-export function validarNovaVersao(versao, tagsExistentes) {
-  validarSemVer(versao);
+/** Ordena as tags `vX.Y.Z` da maior para a menor e devolve a maior. */
+export function ultimaRelease(tagsExistentes) {
   const versoes = tagsExistentes
     .map((tag) => /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1])
     .filter(Boolean)
     .sort((a, b) => compararVersoes(b, a));
-  const ultimaVersao = versoes[0] || null;
+  return versoes[0] || null;
+}
+
+export function validarNovaVersao(versao, tagsExistentes) {
+  validarSemVer(versao);
+  const ultimaVersao = ultimaRelease(tagsExistentes);
+
   if (ultimaVersao && compararVersoes(versao, ultimaVersao) <= 0) {
-    falhar(`A versão ${versao} deve ser maior que a última release ${ultimaVersao}.`);
+    bloquear("a versão não foi incrementada.", [
+      ...alinhar([
+        ["package.json", versao],
+        ["Última release", `v${ultimaVersao}`],
+      ]),
+      "",
+      `A tag v${ultimaVersao} já existe e aponta para outro commit — tag não se move.`,
+      "Cada release precisa de um número novo.",
+      "",
+      ...COMO_SUBIR_A_VERSAO,
+      "",
+      "Depois do merge, rode criar-release na pipeline mais recente.",
+    ]);
   }
+
   return ultimaVersao;
 }
 
@@ -122,7 +178,15 @@ export async function criarRelease({
   const token = ambiente.QA_SKILLS_BOT_TOKEN;
 
   if (!branchAtual || branchAtual !== branchPadrao) {
-    falhar("A release só pode ser criada pela pipeline da branch padrão.");
+    bloquear("esta pipeline não é da branch padrão.", [
+      ...alinhar([
+        ["Branch desta pipeline", branchAtual || "não informada"],
+        ["Branch padrão", branchPadrao || "não informada"],
+      ]),
+      "",
+      "A tag precisa nascer de um commit já revisado e mesclado.",
+      `Abra a pipeline da ${branchPadrao || "branch padrão"} e rode criar-release nela.`,
+    ]);
   }
   if (!commit || !projetoId || !apiGitLab) {
     falhar("Contexto incompleto: CI_COMMIT_SHA, CI_PROJECT_ID e CI_API_V4_URL são obrigatórios.");
@@ -145,9 +209,17 @@ export async function criarRelease({
     fetchImpl,
   });
   if (branch?.commit?.id !== commit) {
-    falhar(
-      `Pipeline desatualizada: ${branchPadrao} está em ${branch?.commit?.id || "commit desconhecido"}, não em ${commit}.`,
-    );
+    bloquear("esta pipeline não é a mais recente.", [
+      ...alinhar([
+        [`${branchPadrao} está em`, branch?.commit?.id || "commit desconhecido"],
+        ["esta pipeline usa", commit],
+      ]),
+      "",
+      "Outro merge entrou depois que esta pipeline começou. Publicar agora criaria",
+      "uma tag num commit antigo, sem as mudanças que chegaram depois.",
+      "",
+      `Abra a pipeline mais recente da ${branchPadrao} e rode criar-release nela.`,
+    ]);
   }
 
   const tagExistente = await requisicaoGitLab({
@@ -157,7 +229,14 @@ export async function criarRelease({
     aceitarNaoEncontrado: true,
     fetchImpl,
   });
-  if (tagExistente) falhar(`A tag ${tag} já existe.`);
+  if (tagExistente) {
+    bloquear(`a tag ${tag} já existe.`, [
+      `Alguém já publicou a versão ${versao}. Tags são imutáveis: não mova nem`,
+      "recrie a existente.",
+      "",
+      ...COMO_SUBIR_A_VERSAO,
+    ]);
+  }
 
   const tagCriada = await requisicaoGitLab({
     apiGitLab,

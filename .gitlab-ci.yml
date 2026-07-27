@@ -29,6 +29,17 @@ validar:
     - npm run validar:skills
     - npm test
 
+validar-versao:
+  stage: validar
+  variables:
+    GIT_DEPTH: "0"
+  # Só no MR: depois do merge o aviso chega tarde, e o criar-release já cobre.
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  script:
+    - git fetch --tags --force
+    - npm run validar:versao
+
 calcular-impacto:
   stage: impacto
   variables:

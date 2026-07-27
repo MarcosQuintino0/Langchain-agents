@@ -96,14 +96,36 @@ A job manual existe somente na pipeline da branch padrão depois que `validar` e
 `calcular-impacto` terminam. Confirme que você abriu a pipeline da `master`, não a pipeline do MR ou
 da tag.
 
+## `validar-versao` reprovou o MR
+
+O MR alterou `skills/` ou `catalog.json` sem subir a versão. Rode no próprio MR o comando que
+corresponde à mudança:
+
+```bash
+npm run versao:patch     # correção compatível
+npm run versao:minor     # nova capacidade ou skill nova
+npm run versao:major     # mudança incompatível
+```
+
+A escolha entre os três está explicada em
+[Releases e versionamento](releases-e-versionamento.md#qual-usar).
+
+Se o job reclamar que os manifests divergem, é porque `package.json` e `package-lock.json` estão com
+versões diferentes — quase sempre por edição manual. O comando acima corrige os dois de uma vez.
+
 ## `criar-release` rejeita a versão
 
-Confirme:
+Esse bloqueio significa que a validação do MR não pegou o problema antes — normalmente porque a
+versão foi revertida depois, ou porque o MR não passou pelo job `validar-versao`.
 
-- `package.json` e `package-lock.json` possuem a mesma versão;
-- a versão segue `MAJOR.MINOR.PATCH`, sem sufixo;
-- a versão é maior que a última tag;
-- a tag ainda não existe.
+A mensagem da job já traz o estado e o comando. As quatro causas possíveis:
+
+| A job diz | Causa |
+| --- | --- |
+| `a versão não foi incrementada` | `package.json` está igual ou abaixo da última tag. |
+| `package.json e package-lock.json divergem` | Os manifests foram editados à mão, sem o comando. |
+| `a tag vX.Y.Z já existe` | Alguém já publicou essa versão. |
+| `esta pipeline não é a mais recente` | Outro merge entrou depois; abra a pipeline atual da `master`. |
 
 Corrija a versão em novo MR. Não edite a `master` nem mova uma tag existente.
 

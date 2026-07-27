@@ -10,6 +10,10 @@
   "scripts": {
     "validar": "node scripts/sincronizar-skills.mjs validar",
     "validar:skills": "node scripts/validar-skill.mjs",
+    "validar:versao": "node scripts/validar-versao.mjs",
+    "versao:patch": "npm version patch --no-git-tag-version",
+    "versao:minor": "npm version minor --no-git-tag-version",
+    "versao:major": "npm version major --no-git-tag-version",
     "test": "node --test \"tests/**/*.test.mjs\"",
     "docs:serve": "python -m mkdocs serve --open",
     "docs:build": "python -m mkdocs build --strict",

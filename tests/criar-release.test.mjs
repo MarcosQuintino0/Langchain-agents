@@ -20,7 +20,7 @@ teste("extrai versão revisada e exige lock consistente", () => {
   );
   verificar.throws(
     () => extrairVersaoRelease({ version: "1.3.0" }, { version: "1.2.1" }),
-    /package-lock\.json usa 1\.2\.1/,
+    /package.json e package-lock.json divergem/,
   );
 });
 
@@ -29,7 +29,7 @@ teste("aceita somente versão maior que as releases existentes", () => {
   verificar.equal(validarNovaVersao("1.3.0", ["v1.0.0", "v1.2.1"]), "1.2.1");
   verificar.throws(
     () => validarNovaVersao("1.2.1", ["v1.2.1"]),
-    /deve ser maior/,
+    /a versão não foi incrementada/,
   );
 });
 
@@ -123,7 +123,7 @@ teste("rejeita pipeline antiga antes de criar a tag", async () => {
             QA_SKILLS_BOT_TOKEN: "segredo",
           },
         }),
-      /Pipeline desatualizada/,
+      /esta pipeline não é a mais recente/,
     );
   } finally {
     await sistemaArquivos.rm(raiz, { recursive: true, force: true });

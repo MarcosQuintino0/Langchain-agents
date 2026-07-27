@@ -24,6 +24,7 @@ flowchart LR
 | Job | Quando | Função |
 | --- | --- | --- |
 | `validar` | MR, branch padrão e tag | Valida o catálogo, confere a conformidade das skills e executa os testes Node. |
+| `validar-versao` | Somente MR | Exige versão nova quando o MR altera `skills/` ou `catalog.json`. |
 | `calcular-impacto` | MR, branch padrão e tag | Compara a última tag com o commit atual e gera um plano auditável. |
 | `criar-release` | branch padrão, manual | Valida a versão e cria a tag no commit aprovado. |
 | `publicar-atualizacoes` | Tag + flag `true` | Abre branches e MRs nos consumidores selecionados. |

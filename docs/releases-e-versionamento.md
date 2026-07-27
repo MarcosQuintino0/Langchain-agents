@@ -3,22 +3,85 @@
 Uma tag transforma o estado da `master` numa versão imutável. A pipeline usa essa fronteira para
 comparar o que mudou desde a tag anterior.
 
-## Formato SemVer
+## Como subir a versão
 
-As tags seguem `vMAJOR.MINOR.PATCH`:
+Um comando, escolhido pelo tipo da mudança:
 
-```text
-v1.2.1
- │ │ └── PATCH
- │ └──── MINOR
- └────── MAJOR
+```bash
+npm run versao:patch     # correção compatível
+npm run versao:minor     # nova capacidade ou skill nova
+npm run versao:major     # mudança incompatível
 ```
 
-| Parte | Use quando | Exemplo |
-| --- | --- | --- |
-| PATCH | Correção compatível, documentação da skill, bug do sincronizador. | `v1.2.1` → `v1.2.2` |
-| MINOR | Nova capacidade compatível ou nova skill. | `v1.2.1` → `v1.3.0` |
-| MAJOR | Mudança incompatível no formato, comandos ou comportamento esperado. | `v1.3.0` → `v2.0.0` |
+O comando atualiza **`package.json` e `package-lock.json` juntos** — os dois precisam declarar a
+mesma versão, e a release é bloqueada se divergirem. Por isso não edite os arquivos à mão.
+
+Ele também não cria tag local: quem cria tag neste projeto é a pipeline.
+
+### O que cada comando produz
+
+Partindo sempre da mesma versão, para dar para comparar:
+
+| Versão atual | `versao:patch` | `versao:minor` | `versao:major` |
+| --- | --- | --- | --- |
+| `1.3.0` | `1.3.1` | `1.4.0` | `2.0.0` |
+| `1.3.5` | `1.3.6` | `1.4.0` | `2.0.0` |
+| `2.7.9` | `2.7.10` | `2.8.0` | `3.0.0` |
+
+Duas coisas que costumam surpreender:
+
+- **`minor` zera o PATCH e `major` zera os dois.** Saindo de `1.3.5`, o `minor` não vai para `1.4.5`
+  — vai para `1.4.0`. É o comportamento correto do SemVer: cada nível reinicia os abaixo dele.
+- **Não há "vai um" entre as partes.** De `2.7.9`, o `patch` vira `2.7.10`, e não `2.8.0`. Cada
+  número cresce sozinho, sem limite.
+
+### Qual usar
+
+As tags seguem `vMAJOR.MINOR.PATCH`. A pergunta que decide é sempre a mesma: **o que muda para quem
+recebe a skill?**
+
+=== "PATCH"
+
+    Nada muda no que a skill faz. O consumidor pode atualizar sem ler nada.
+
+    - correção de erro de digitação numa reference;
+    - ajuste de texto que não altera a instrução;
+    - correção de bug em um script já existente da skill;
+    - correção no sincronizador ou no publicador.
+
+    Exemplo: `v1.3.0` → `v1.3.1`
+
+=== "MINOR"
+
+    A skill passa a fazer algo que não fazia. O que já funcionava continua funcionando.
+
+    - **skill nova** no catálogo;
+    - fluxo, reference ou script novo dentro de uma skill existente;
+    - gate ou validação nova que a skill passa a aplicar;
+    - dependência nova entre skills;
+    - **atualização da versão travada de uma ferramenta externa**, como o Graphify — o consumidor
+      vai precisar reinstalar o CLI.
+
+    Exemplo: `v1.3.0` → `v1.4.0`
+
+=== "MAJOR"
+
+    Algo que funcionava antes deixa de funcionar. Alguém no consumidor vai ter trabalho.
+
+    - remoção de skill, reference, script ou comando;
+    - renomeação que quebra caminho citado em outro lugar;
+    - mudança no formato do `catalog.json`, do `consumers.json` ou do lock;
+    - inversão de uma regra que o consumidor já seguia.
+
+    Exemplo: `v1.3.0` → `v2.0.0`
+
+!!! tip "Na dúvida entre PATCH e MINOR"
+    Pergunte: *alguém precisa saber que isso mudou?* Se a resposta for sim, é MINOR. PATCH é para o
+    que passa despercebido justamente por não alterar comportamento.
+
+!!! warning "Na dúvida entre MINOR e MAJOR"
+    Prefira MAJOR. Subestimar quebra a automação de outro time sem aviso; superestimar custa apenas
+    um número de versão.
 
 ## Regra de ouro
 
@@ -27,23 +90,23 @@ Tagueie somente commit já mesclado e validado na `master`. Não crie tag em bra
 
 ## Procedimento
 
-1. No mesmo MR da mudança, atualize `package.json` e `package-lock.json` para a versão planejada.
+1. **No mesmo MR da mudança**, rode o comando de versão correspondente.
 2. Aguarde revisão, pipeline do MR e merge na `master`.
 3. Na pipeline mais recente da `master`, confirme `validar` e `calcular-impacto` verdes.
 4. Revise no log quais skills e consumidores foram selecionados.
 5. Execute manualmente `criar-release`.
-6. Acompanhe a nova pipeline da tag: `validar`, `calcular-impacto` e
-   `publicar-atualizacoes`.
+6. Acompanhe a nova pipeline da tag: `validar`, `calcular-impacto` e `publicar-atualizacoes`.
 7. Revise os MRs consumidores.
 
-Para atualizar os dois manifests sem criar uma tag local:
+A versão faz parte do MR e, portanto, da revisão: quem aprova concorda também com a classificação da
+mudança.
 
-```bash
-npm version minor --no-git-tag-version
-```
+!!! info "A pipeline cobra isso no MR"
+    Se o MR alterar `skills/` ou `catalog.json` sem subir a versão, o job `validar-versao` reprova e
+    diz qual comando rodar. É melhor descobrir ali do que depois do merge, com a release travada.
 
-Troque `minor` por `patch` ou `major` conforme a mudança. A versão faz parte do MR e, portanto, da
-revisão. O fluxo normal não cria tags pela interface nem pelo terminal.
+    Mudança só na documentação da plataforma, em `tests/` ou nas ferramentas centrais **não** exige
+    versão nova — nada disso chega ao consumidor.
 
 ## Controles da job manual
 

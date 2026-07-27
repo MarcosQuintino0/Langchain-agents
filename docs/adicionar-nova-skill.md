@@ -345,6 +345,12 @@ npm test
 npm run docs:build
 ```
 
+Skill nova é capacidade nova: suba a versão no mesmo MR, ou a validação reprova.
+
+```bash
+npm run versao:minor
+```
+
 Depois confira no diff o que nenhuma validação enxerga:
 
 - nenhum segredo, token ou endereço de ambiente interno foi adicionado;
