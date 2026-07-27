@@ -210,8 +210,41 @@ dependente fica enterrado no meio. Rodar sem `--relation` antes de filtrar; ver
 tabelas referenciando a tabela do recurso e se ela tem `ON DELETE CASCADE` — o grafo mostra a
 referência no código, só a migração diz se o banco bloqueia ou apaga em cascata.
 
-Achando dependente, `CAT-07` é **aplicável** nos endpoints de exclusão: criar o dependente, tentar
-excluir o recurso e caracterizar a resposta.
+**Confirmar onde o candidato é persistido antes de contá-lo.** Referenciar o recurso no código não
+restringe exclusão nenhuma — quem restringe é a estrutura de armazenamento, e nem todo candidato tem
+uma. Projeção somente-leitura (view, view materializada, read model, índice de busca, cópia
+desnormalizada) referencia o recurso **exatamente como** um dependente real referencia: mesmo campo,
+mesmo tipo, e o grafo mostra a mesma aresta nos dois casos, porque ele enxerga o código e não sabe o
+que existe no armazenamento. Contar uma projeção como dependente produz um teste que parece provar a
+restrição e na verdade observa o efeito da estrutura de origem por baixo dela.
+
+Seguir do candidato até o mapeamento que o liga ao armazenamento — o nome do artefato varia por
+stack e não pode ser presumido — e classificar o destino:
+
+- **estrutura-base com integridade declarada** (tabela com chave estrangeira ou constraint
+  equivalente no schema): conta como dependente;
+- **projeção derivada** (view, view materializada, read model, réplica de leitura): não conta; a
+  restrição, se existir, vem da estrutura de origem, e é ela que entra no lugar;
+- **armazenamento sem integridade referencial** (documento, chave-valor, event store): o schema não
+  restringe nada, então a regra — se existir — é da aplicação. Procurá-la no serviço e manter
+  `pendente` enquanto não for localizada, nunca `não se aplica`;
+- **não foi possível classificar o destino**: o candidato **continua na lista**, como `pendente`.
+
+**Só descartar candidato com prova positiva de que o destino é projeção derivada.** Não localizar a
+constraint não é essa prova — é o limite da busca, e a assimetria é deliberada: contar um dependente
+a mais custa um teste que investiga; contar um a menos apaga a restrição de exclusão sem deixar
+rastro, e é o erro que fecha a `CAT-07` indevidamente. A definição de uma chave estrangeira costuma
+morar longe da criação da tabela — em alteração posterior, em script de release, em ferramenta de
+schema fora do repositório —, então não achar no primeiro lugar plausível é rotina, não conclusão.
+
+Convenção do consumidor que encurte essa verificação — anotação de mapeamento, sufixo de nome, pasta
+onde as projeções vivem — pertence ao contexto local (`.agents/context/qa-api.md`), não a esta
+referência: aqui vale o princípio, que atravessa stacks; lá vale o atalho, que é do produto.
+
+Achando dependente persistido com integridade, `CAT-07` é **aplicável** nos endpoints de exclusão:
+criar o dependente, tentar excluir o recurso e caracterizar a resposta. `ON DELETE CASCADE` não
+retira a categoria — muda o alvo: em vez de bloqueio, o que se comprova é o efeito em cascata sobre
+o dependente.
 
 Serviço que só delega ao DAO **não prova ausência de regra** — prova apenas que a regra não está
 naquela camada. Uma restrição de integridade no banco é regra de negócio observável por HTTP, e a

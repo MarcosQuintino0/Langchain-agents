@@ -52,6 +52,11 @@ mapa localiza; a fonte confirma. Sempre ler o backend para comprovar método, ro
      apareceu: aumentar com `--budget` ou consultar o símbolo específico — não recorrer ao grep.
    - **Nunca fazer grep dentro do `graph.json`**: são dezenas de MB. Ou `graphify query`, ou leitura
      do código.
+   - **Consultar o símbolo específico quando o alvo herda de um controller abstrato.** A travessia é
+     BFS em profundidade 2: partindo do controller ela sobe na superclasse e desce em todos os
+     irmãos. Medido num recurso com 30 controllers sobre o mesmo abstrato, `query "<X>Controller"`
+     devolveu 49 nós — 30 de outros recursos — e ainda avisou de truncamento, gastando o orçamento
+     descrevendo o produto em vez do alvo. Consultar a entidade ou o método concreto evita o desvio.
    - O grafo cobre bem o código-fonte; ele **não** reconstrói o estado final de colunas a partir das
      migrações. Constraint de banco continua vindo da leitura das migrações.
 6. **Perguntar ao grafo quem depende do recurso, antes de concluir que ninguém depende.** O `query`
@@ -74,6 +79,19 @@ mapa localiza; a fonte confirma. Sempre ler o backend para comprovar método, ro
      comando e nunca aparece.
    - **Usar `--depth 1` para a pergunta de dependência.** O padrão é 2 e traz alcance transitivo que
      mistura quem depende do recurso com quem depende dos dependentes.
+   - **`No unique node match` é nome ambíguo, não ausência de dependente.** Cerca de um quinto dos
+     rótulos do grafo se repete — `Contact`, `ContactForm`, `ContactFilter` e `ContactView` convivem
+     no mesmo pacote —, e diante do empate o comando se recusa a escolher. Reconsultar com o nome
+     exato da classe alvo, ou com o `ID:` do nó. Em nenhuma hipótese converter a recusa em "não há
+     dependente": são respostas opostas, e o comando tem uma frase própria para o vazio real
+     (`No affected nodes found`).
+   - **Conferir o nome resolvido no cabeçalho da resposta.** Quando o nome pedido não existe mas um
+     só parecido existe, o comando resolve por aproximação: `affected "Contact"` num grafo que só
+     tem `ContactForm` responde `Affected nodes for ContactForm` — dependentes reais, de outra
+     classe. O cabeçalho é o aviso; ignorá-lo é atribuir ao recurso a dependência do vizinho.
+     **Não usar `graphify explain` para desambiguar:** no empate ele não recusa nem avisa, escolhe
+     um dos candidatos e segue. Onde `affected` responde `No unique node match`, `explain` devolve
+     um nó com aparência de resposta certa.
    - O resultado inclui os próprios arquivos do recurso (controller, service, DAO). O que interessa
      para `CAT-07` é o que está **fora** deles.
    - Achou dependente: `CAT-07` é aplicável nos endpoints de exclusão. Não achou: isso sustenta a

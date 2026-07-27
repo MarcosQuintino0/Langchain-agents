@@ -113,6 +113,97 @@ test("a CAT-07 traz o comando junto da regra, não só a prosa", () => {
   );
 });
 
+// Medido em A/B no backend real (recurso Priority, 6 rodadas, dois bracos): 4 de 6 rodadas
+// listaram `ProtocolView` como dependente que restringe a exclusao de `Priority`. A entidade
+// mapeia @Table(CRM_PROTOCOLO_VIEW), que e CREATE OR REPLACE VIEW — sem chave estrangeira, sem
+// poder bloquear DELETE. O erro apareceu igual nos dois bracos, entao nao e efeito de nenhuma
+// instrucao sobre o grafo: e a ausencia da checagem view-vs-tabela. O teste trava a regra que
+// fecha essa porta.
+test("a CAT-07 exige confirmar onde o candidato é persistido antes de contá-lo", () => {
+  const catalogo = fs.readFileSync(path.join(REFERENCIAS, "catalogo-de-testes.md"), "utf8");
+  const cat07 = catalogo.slice(catalogo.indexOf("## 7."), catalogo.indexOf("## 8."));
+
+  assert.match(
+    cat07,
+    /proje(ç|c)(ã|a)o|somente-leitura|read model/i,
+    "sem nomear a classe do falso positivo (projecao derivada), o agente conta como restricao de exclusao algo que nao tem constraint nenhuma",
+  );
+  assert.match(
+    cat07,
+    /integridade/i,
+    "o criterio operacional e a integridade declarada no armazenamento, nao o tipo de arquivo nem a anotacao de um stack",
+  );
+  assert.match(
+    cat07,
+    /sem integridade referencial|documento|event store/i,
+    "armazenamento sem integridade referencial nao torna a categoria inaplicavel: joga a regra para a aplicacao",
+  );
+  // Medido: com a regra listando so os tres destinos classificaveis, 1 de 3 rodadas nao localizou
+  // a constraint de um dependente REAL e o descartou — perdendo justamente a FK que bloqueia. A
+  // regra precisa do quarto ramo (nao classificado -> pendente) e da assimetria explicita, senao
+  // ela contradiz localmente a invariante global "desconhecimento nao vira nao-se-aplica".
+  assert.match(
+    cat07,
+    /prova positiva/i,
+    "sem exigir prova positiva para descartar, 'nao achei a constraint' vira 'nao conta' e apaga a restricao",
+  );
+  assert.match(
+    cat07,
+    /continua na lista|permanece na lista/i,
+    "candidato nao classificado precisa continuar na lista como pendente, nunca sair dela",
+  );
+  assert.match(
+    cat07,
+    /ON DELETE CASCADE/,
+    "cascade nao retira a CAT-07, muda o alvo do teste; sem isso o agente descarta o dependente errado",
+  );
+});
+
+// A regra acima nasceu de um achado num backend Java/JPA/Oracle e foi escrita, na primeira
+// versao, com os marcadores daquele backend: "@Table", "_VIEW", "resources/views/",
+// "CREATE OR REPLACE VIEW". Numa suite Django, Rails, TypeORM ou Prisma esses marcadores nao
+// existem — o agente procura, nao acha, e ou ignora a regra ou conclui errado. O erro e
+// silencioso porque a regra CONTINUA parecendo aplicavel.
+//
+// A skill e deliberadamente agnostica de linguagem (o alvo e "API HTTP", nao um framework), e
+// o lugar do que e especifico do consumidor e `.agents/context/qa-api.md`, que o SKILL.md ja
+// manda ler. Este guard protege essa fronteira: anotacao de framework, nome de produto de ORM
+// ou de banco e sintaxe DDL nao entram nas referencias.
+//
+// Nome de linguagem NAO esta na lista: as referencias precisam poder dizer "em Java a aresta
+// se chama inherits" ao lado da regra generica, porque o vocabulario do extrator varia mesmo.
+// O que se proibe e o marcador que so existe num stack sendo usado como criterio.
+test("as referências não travam regra em marcador de um stack específico", () => {
+  const PROIBIDOS = [
+    { padrao: /@(Table|Entity|ManyToOne|OneToMany|JoinColumn|Embeddable)\b/g, tipo: "anotação de framework" },
+    { padrao: /\b(JPA|Hibernate|ActiveRecord|TypeORM|Prisma|Sequelize|Mongoose|Eloquent|SQLAlchemy)\b/g, tipo: "nome de ORM" },
+    { padrao: /\b(Oracle|PostgreSQL|MySQL|SQL Server|MongoDB)\b/g, tipo: "nome de banco" },
+    { padrao: /\bCREATE\s+(OR\s+REPLACE\s+)?(VIEW|TABLE)\b/gi, tipo: "sintaxe DDL" },
+  ];
+
+  const achados = [];
+  for (const arquivo of markdownsDaSkill()) {
+    const conteudo = fs.readFileSync(arquivo, "utf8");
+    const linhas = conteudo.split(/\r?\n/);
+    for (const { padrao, tipo } of PROIBIDOS) {
+      linhas.forEach((linha, indice) => {
+        for (const encontrado of linha.matchAll(padrao)) {
+          achados.push(`${path.basename(arquivo)}:${indice + 1} ${tipo} "${encontrado[0]}"`);
+        }
+      });
+    }
+  }
+
+  assert.deepEqual(
+    achados,
+    [],
+    "Regra presa a um stack. A skill precisa valer para qualquer backend HTTP: escreva o princípio " +
+      "(o que precisa ser verdade) e deixe o marcador concreto para `.agents/context/qa-api.md` do " +
+      "consumidor.\n" +
+      achados.map((item) => `  - ${item}`).join("\n"),
+  );
+});
+
 // A skill afirmou por muito tempo que "campo cuja validacao o controller sobrescreve volta a
 // exigir profundidade completa naquele campo". Isso e INEXEQUIVEL: categoriasAplicaveis recebe
 // UMA profundidade por recurso, e as excecoes por campo (naoAplica/pendente/bloqueada) so fecham
