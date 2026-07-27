@@ -9,7 +9,7 @@ continua automática nas tags SemVer quando a flag está habilitada.
 ```mermaid
 flowchart LR
     V[validar] --> I[calcular-impacto]
-    I --> R[criar-release manual]
+    I --> R[release:patch / minor / major<br/>manual, escolha um]
     R --> T[nova pipeline da tag]
     T --> VT[validar]
     VT --> IT[calcular-impacto]
@@ -24,9 +24,8 @@ flowchart LR
 | Job | Quando | Função |
 | --- | --- | --- |
 | `validar` | MR, branch padrão e tag | Valida o catálogo, confere a conformidade das skills e executa os testes Node. |
-| `validar-versao` | Somente MR | Exige versão nova quando o MR altera `skills/` ou `catalog.json`. |
 | `calcular-impacto` | MR, branch padrão e tag | Compara a última tag com o commit atual e gera um plano auditável. |
-| `criar-release` | branch padrão, manual | Valida a versão e cria a tag no commit aprovado. |
+| `release:1-patch`, `release:2-minor`, `release:3-major` | branch padrão, manual | Calculam a próxima versão a partir da última tag e criam a tag no commit aprovado. |
 | `publicar-atualizacoes` | Tag + flag `true` | Abre branches e MRs nos consumidores selecionados. |
 
 Pipelines são criadas somente para Merge Requests, para a branch padrão e para tags SemVer. Isso

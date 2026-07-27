@@ -90,49 +90,31 @@ Confirme:
 3. variável do projeto sobrescreve o default `false`;
 4. tag segue exatamente SemVer.
 
-## `criar-release` não aparece
+## Os botões de release não aparecem
 
-A job manual existe somente na pipeline da branch padrão depois que `validar` e
-`calcular-impacto` terminam. Confirme que você abriu a pipeline da `master`, não a pipeline do MR ou
-da tag.
+`release:1-patch`, `release:2-minor` e `release:3-major` existem somente na pipeline da branch padrão,
+depois que `validar` e `calcular-impacto` terminam. Confirme que você abriu a pipeline da `master`,
+não a do MR nem a da tag.
 
-## `validar-versao` reprovou o MR
+## O botão de release recusou publicar
 
-O MR alterou `skills/` ou `catalog.json` sem subir a versão. Rode no próprio MR o comando que
-corresponde à mudança:
+A mensagem da job traz o estado observado e o que fazer. As quatro recusas possíveis:
 
-```bash
-npm run versao:patch     # correção compatível
-npm run versao:minor     # nova capacidade ou skill nova
-npm run versao:major     # mudança incompatível
-```
+| A job diz | Causa | O que fazer |
+| --- | --- | --- |
+| `este commit já foi publicado como vX.Y.Z` | Alguém já releasou esse commit — normalmente um segundo botão clicado na mesma pipeline. | Nada. A release já existe. |
+| `esta pipeline não é a mais recente` | Outro merge entrou depois que a pipeline começou. | Abra a pipeline atual da `master` e publique por lá. |
+| `esta pipeline não é da branch padrão` | Você abriu a pipeline de um MR ou de uma tag. | Vá para a pipeline da `master`. |
+| `a tag vX.Y.Z já existe` | A lista de tags da pipeline está desatualizada. | Rode a pipeline mais recente e publique de novo. |
 
-A escolha entre os três está explicada em
-[Releases e versionamento](releases-e-versionamento.md#qual-usar).
-
-Se o job reclamar que os manifests divergem, é porque `package.json` e `package-lock.json` estão com
-versões diferentes — quase sempre por edição manual. O comando acima corrige os dois de uma vez.
-
-## `criar-release` rejeita a versão
-
-Esse bloqueio significa que a validação do MR não pegou o problema antes — normalmente porque a
-versão foi revertida depois, ou porque o MR não passou pelo job `validar-versao`.
-
-A mensagem da job já traz o estado e o comando. As quatro causas possíveis:
-
-| A job diz | Causa |
-| --- | --- |
-| `a versão não foi incrementada` | `package.json` está igual ou abaixo da última tag. |
-| `package.json e package-lock.json divergem` | Os manifests foram editados à mão, sem o comando. |
-| `a tag vX.Y.Z já existe` | Alguém já publicou essa versão. |
-| `esta pipeline não é a mais recente` | Outro merge entrou depois; abra a pipeline atual da `master`. |
-
-Corrija a versão em novo MR. Não edite a `master` nem mova uma tag existente.
+Nenhuma delas se corrige editando arquivo: a versão sai da última tag, não de um manifesto. Se a
+dúvida é qual botão escolher, veja
+[Releases e versionamento](releases-e-versionamento.md#qual-botao-usar).
 
 ## Pipeline de release desatualizada
 
 Outro merge avançou a `master` depois que a pipeline foi criada. Abra a pipeline mais recente da
-`master` e execute `criar-release` nela. Esse bloqueio impede publicar um commit antigo por engano.
+`master` e publique por ela. Esse bloqueio impede publicar um commit antigo por engano.
 
 ## API rejeita a criação da tag
 

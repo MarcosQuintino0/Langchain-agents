@@ -29,17 +29,6 @@ validar:
     - npm run validar:skills
     - npm test
 
-validar-versao:
-  stage: validar
-  variables:
-    GIT_DEPTH: "0"
-  # Só no MR: depois do merge o aviso chega tarde, e o criar-release já cobre.
-  rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-  script:
-    - git fetch --tags --force
-    - npm run validar:versao
-
 calcular-impacto:
   stage: impacto
   variables:
@@ -61,7 +50,10 @@ calcular-impacto:
       - plano-impacto.json
     expire_in: 30 days
 
-criar-release:
+# A versão sai da última tag mais o tipo escolhido no botão: nenhum arquivo
+# guarda o número. Os nomes são numerados porque o GitLab ordena os jobs do
+# estágio por nome — sem isso, o botão mais perigoso apareceria primeiro.
+.release:
   stage: release
   before_script: []
   variables:
@@ -74,9 +66,24 @@ criar-release:
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
-      allow_failure: true
   script:
-    - node scripts/criar-release.mjs
+    - git fetch --tags --force
+    - node scripts/criar-release.mjs --tipo "$TIPO_RELEASE"
+
+release:1-patch:
+  extends: .release
+  variables:
+    TIPO_RELEASE: patch
+
+release:2-minor:
+  extends: .release
+  variables:
+    TIPO_RELEASE: minor
+
+release:3-major:
+  extends: .release
+  variables:
+    TIPO_RELEASE: major
 
 publicar-atualizacoes:
   stage: publicar

@@ -738,6 +738,30 @@ function formatarLista(valores) {
   return valores.length > 0 ? valores.join(", ") : "nenhuma";
 }
 
+/**
+ * Lista os caminhos removidos ou renomeados dentro de `skills/`.
+ *
+ * É o único sinal objetivo de mudança incompatível que dá para extrair do diff:
+ * um arquivo que o consumidor tinha e deixou de ter quebra quem o referenciava.
+ * O resto da classificação continua sendo julgamento de quem publica.
+ */
+function listarRemocoesEmSkills(raiz, referenciaInicial, referenciaFinal) {
+  if (!referenciaInicial) return [];
+
+  const resultado = executarProcessoSincrono(
+    "git",
+    ["diff", "--name-status", "--diff-filter=DR", `${referenciaInicial}..${referenciaFinal}`],
+    { cwd: raiz, encoding: "utf8" },
+  );
+  if (resultado.status !== 0) return [];
+
+  return String(resultado.stdout || "")
+    .split(/\r?\n/)
+    .filter(Boolean)
+    .map((linha) => linha.split("\t")[1])
+    .filter((caminho) => caminho?.replaceAll("\\", "/").startsWith("skills/"));
+}
+
 function imprimirResumoImpacto(plano, caminhoSaida) {
   console.log("=== Impacto da release ===");
   console.log(`Comparação: ${plano.de || "início do catálogo"} -> ${plano.ate}`);
@@ -749,6 +773,24 @@ function imprimirResumoImpacto(plano, caminhoSaida) {
     console.log(`- ${consumidor.projectPath}`);
     console.log(`  Skills relacionadas: ${formatarLista(consumidor.skillsRelacionadas)}`);
     console.log(`  Motivo: ${consumidor.motivos.join(", ")}`);
+  }
+
+  // Quem publica escolhe o tipo do incremento olhando este bloco.
+  if (plano.skillsImpactadas.length > 0 || plano.remocoesEmSkills?.length > 0) {
+    console.log("");
+    console.log("=== Como classificar esta release ===");
+    if (plano.remocoesEmSkills?.length > 0) {
+      console.log(
+        `Arquivos removidos ou renomeados em skills/: ${plano.remocoesEmSkills.length} — avalie MAJOR.`,
+      );
+      for (const caminhoRemovido of plano.remocoesEmSkills.slice(0, 5)) {
+        console.log(`  - ${caminhoRemovido}`);
+      }
+    } else {
+      console.log("Nenhuma remoção ou renomeação em skills/: provavelmente PATCH ou MINOR.");
+    }
+    console.log("Capacidade nova (skill, reference, script ou gate) pede MINOR.");
+    console.log("Somente correção, sem mudar o que a skill faz, pede PATCH.");
   }
 
   if (caminhoSaida) console.log(`Plano salvo em: ${caminhoSaida}`);
@@ -859,6 +901,7 @@ async function executar() {
       ate: referenciaFinal,
       arquivosAlterados: caminhosAlterados,
       ...impacto,
+      remocoesEmSkills: listarRemocoesEmSkills(raizRepositorio, opcoes.de, referenciaFinal),
       consumidoresImpactados,
       consumidoresSelecionados,
     };

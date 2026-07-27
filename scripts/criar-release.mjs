@@ -1,12 +1,23 @@
 #!/usr/bin/env node
 
 /**
- * Cria a tag SemVer revisada em package.json a partir da pipeline da branch padrão.
- * A tag é criada pela API para iniciar uma nova pipeline de distribuição.
+ * Cria a tag SemVer da release a partir da pipeline da branch padrão.
+ *
+ * A versão não é lida de nenhum arquivo: ela é calculada a partir da última tag
+ * publicada mais o tipo escolhido no botão da pipeline (`patch`, `minor` ou
+ * `major`). A tag é a única fonte de verdade da versão.
+ *
+ * Esse desenho existe por dois motivos:
+ *
+ * 1. quem contribui não precisa lembrar de nada — só quem publica escolhe;
+ * 2. o tipo do incremento depende do conjunto acumulado, e o conjunto só está
+ *    completo no momento da release, não em cada Merge Request isolado.
+ *
+ * A tag é criada pela API, sem commit e sem push: a automação nunca escreve em
+ * branch protegida.
  */
 
 import { spawnSync as executarProcessoSincrono } from "node:child_process";
-import sistemaArquivos from "node:fs/promises";
 import caminho from "node:path";
 import processo from "node:process";
 import {
@@ -16,6 +27,9 @@ import {
 
 const arquivoAtual = urlParaCaminhoArquivo(import.meta.url);
 export const raizRepositorio = caminho.resolve(caminho.dirname(arquivoAtual), "..");
+
+/** Tipos de incremento aceitos, na ordem de impacto crescente. */
+export const TIPOS_DE_RELEASE = ["patch", "minor", "major"];
 
 function falhar(mensagem) {
   throw new Error(mensagem);
@@ -30,28 +44,12 @@ function alinhar(pares) {
 /**
  * Interrompe a release explicando o que aconteceu, o estado observado e a saída.
  *
- * Toda falha aqui acontece depois do merge, quando quem está lendo o log
- * normalmente está com pressa. A mensagem precisa resolver sozinha, sem exigir
- * que a pessoa abra o código ou a documentação.
+ * Toda falha aqui acontece com o merge já feito, quando quem lê o log costuma
+ * estar com pressa. A mensagem precisa resolver sozinha, sem exigir que a
+ * pessoa abra o código ou a documentação.
  */
 function bloquear(titulo, linhas) {
   falhar([`Release bloqueada: ${titulo}`, "", ...linhas].join("\n"));
-}
-
-const COMO_SUBIR_A_VERSAO = [
-  "Corrija em um MR novo para a branch padrão:",
-  "",
-  "  npm run versao:patch    correção compatível",
-  "  npm run versao:minor    nova capacidade ou skill nova",
-  "  npm run versao:major    mudança incompatível",
-];
-
-async function lerJson(caminhoArquivo) {
-  try {
-    return JSON.parse(await sistemaArquivos.readFile(caminhoArquivo, "utf8"));
-  } catch (erro) {
-    falhar(`Não foi possível ler ${caminhoArquivo}: ${erro.message}`);
-  }
 }
 
 function validarSemVer(versao, descricao = "Versão") {
@@ -70,72 +68,60 @@ export function compararVersoes(primeira, segunda) {
   return 0;
 }
 
-export function extrairVersaoRelease(manifesto, lock) {
-  const versao = manifesto?.version;
-  validarSemVer(versao);
-  const versaoLock = lock?.packages?.[""]?.version || lock?.version;
-
-  if (versaoLock !== versao) {
-    bloquear("package.json e package-lock.json divergem.", [
-      ...alinhar([
-        ["package.json", versao],
-        ["package-lock.json", versaoLock || "versão ausente"],
-      ]),
-      "",
-      "Os dois manifests precisam declarar a mesma versão.",
-      "Use o comando de versão em vez de editar à mão — ele atualiza os dois:",
-      "",
-      "  npm run versao:minor",
-    ]);
-  }
-
-  return { versao, tag: `v${versao}` };
-}
-
 /** Ordena as tags `vX.Y.Z` da maior para a menor e devolve a maior. */
 export function ultimaRelease(tagsExistentes) {
-  const versoes = tagsExistentes
+  const versoes = (tagsExistentes || [])
     .map((tag) => /^v(\d+\.\d+\.\d+)$/.exec(tag)?.[1])
     .filter(Boolean)
     .sort((a, b) => compararVersoes(b, a));
   return versoes[0] || null;
 }
 
-export function validarNovaVersao(versao, tagsExistentes) {
-  validarSemVer(versao);
-  const ultimaVersao = ultimaRelease(tagsExistentes);
+/**
+ * Aplica o incremento SemVer.
+ * Cada nível reinicia os abaixo dele: `minor` zera o patch, `major` zera os dois.
+ */
+export function incrementarVersao(versao, tipo) {
+  const [major, minor, patch] = validarSemVer(versao);
 
-  if (ultimaVersao && compararVersoes(versao, ultimaVersao) <= 0) {
-    bloquear("a versão não foi incrementada.", [
-      ...alinhar([
-        ["package.json", versao],
-        ["Última release", `v${ultimaVersao}`],
-      ]),
-      "",
-      `A tag v${ultimaVersao} já existe e aponta para outro commit — tag não se move.`,
-      "Cada release precisa de um número novo.",
-      "",
-      ...COMO_SUBIR_A_VERSAO,
-      "",
-      "Depois do merge, rode criar-release na pipeline mais recente.",
-    ]);
-  }
+  if (tipo === "major") return `${major + 1}.0.0`;
+  if (tipo === "minor") return `${major}.${minor + 1}.0`;
+  if (tipo === "patch") return `${major}.${minor}.${patch + 1}`;
 
-  return ultimaVersao;
+  falhar(`Tipo de release inválido: ${tipo}. Use ${TIPOS_DE_RELEASE.join(", ")}.`);
 }
 
-function listarTags(raiz) {
-  const resultado = executarProcessoSincrono("git", ["tag", "--list", "v*"], {
+/**
+ * Calcula a próxima versão a partir das tags existentes.
+ * Catálogo sem release parte de `0.0.0`, então o primeiro `major` publica `1.0.0`.
+ */
+export function calcularProximaVersao(tagsExistentes, tipo) {
+  const anterior = ultimaRelease(tagsExistentes);
+  const versao = incrementarVersao(anterior || "0.0.0", tipo);
+  return { versao, tag: `v${versao}`, anterior };
+}
+
+function executarGit(argumentos, raiz) {
+  const resultado = executarProcessoSincrono("git", argumentos, {
     cwd: raiz,
     encoding: "utf8",
     windowsHide: true,
   });
   if (resultado.status !== 0) {
-    falhar(`Não foi possível listar as tags: ${String(resultado.stderr || resultado.stdout).trim()}`);
+    falhar(`git ${argumentos[0]} falhou: ${String(resultado.stderr || resultado.stdout).trim()}`);
   }
   return String(resultado.stdout || "")
     .split(/\r?\n/)
     .filter(Boolean);
+}
+
+function listarTags(raiz) {
+  return executarGit(["tag", "--list", "v*"], raiz);
+}
+
+/** Tags que já apontam para um commit — a guarda contra publicar o mesmo código duas vezes. */
+function listarTagsDoCommit(raiz, commit) {
+  return executarGit(["tag", "--points-at", commit], raiz).filter((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
 }
 
 async function requisicaoGitLab({
@@ -165,11 +151,17 @@ async function requisicaoGitLab({
 }
 
 export async function criarRelease({
+  tipo,
   raiz = raizRepositorio,
   ambiente = processo.env,
   fetchImpl = fetch,
   tagsExistentes,
+  tagsDoCommit,
 } = {}) {
+  if (!TIPOS_DE_RELEASE.includes(tipo)) {
+    falhar(`Tipo de release inválido: ${tipo || "não informado"}. Use ${TIPOS_DE_RELEASE.join(", ")}.`);
+  }
+
   const branchAtual = ambiente.CI_COMMIT_BRANCH;
   const branchPadrao = ambiente.CI_DEFAULT_BRANCH;
   const commit = ambiente.CI_COMMIT_SHA;
@@ -185,7 +177,7 @@ export async function criarRelease({
       ]),
       "",
       "A tag precisa nascer de um commit já revisado e mesclado.",
-      `Abra a pipeline da ${branchPadrao || "branch padrão"} e rode criar-release nela.`,
+      `Abra a pipeline da ${branchPadrao || "branch padrão"} e publique por lá.`,
     ]);
   }
   if (!commit || !projetoId || !apiGitLab) {
@@ -193,13 +185,25 @@ export async function criarRelease({
   }
   if (!token) falhar("Variável protegida QA_SKILLS_BOT_TOKEN não configurada.");
 
-  const [manifesto, lock] = await Promise.all([
-    lerJson(caminho.join(raiz, "package.json")),
-    lerJson(caminho.join(raiz, "package-lock.json")),
-  ]);
-  const { versao, tag } = extrairVersaoRelease(manifesto, lock);
+  // Antes de qualquer chamada de rede: este commit já virou release?
+  const jaPublicado = tagsDoCommit || listarTagsDoCommit(raiz, commit);
+  if (jaPublicado.length > 0) {
+    bloquear(`este commit já foi publicado como ${jaPublicado.join(", ")}.`, [
+      ...alinhar([
+        ["Commit", commit],
+        ["Tag existente", jaPublicado.join(", ")],
+      ]),
+      "",
+      "Cada commit vira no máximo uma release — publicar de novo criaria duas",
+      "versões com exatamente o mesmo conteúdo e abriria MRs repetidos nos",
+      "consumidores.",
+      "",
+      "Se precisa publicar algo novo, mescle a mudança na branch padrão primeiro.",
+    ]);
+  }
+
   const tags = tagsExistentes || listarTags(raiz);
-  const tagAnterior = validarNovaVersao(versao, tags);
+  const { versao, tag, anterior } = calcularProximaVersao(tags, tipo);
   const recursoProjeto = `projects/${encodeURIComponent(projetoId)}`;
 
   const branch = await requisicaoGitLab({
@@ -218,7 +222,7 @@ export async function criarRelease({
       "Outro merge entrou depois que esta pipeline começou. Publicar agora criaria",
       "uma tag num commit antigo, sem as mudanças que chegaram depois.",
       "",
-      `Abra a pipeline mais recente da ${branchPadrao} e rode criar-release nela.`,
+      `Abra a pipeline mais recente da ${branchPadrao} e publique por lá.`,
     ]);
   }
 
@@ -231,10 +235,13 @@ export async function criarRelease({
   });
   if (tagExistente) {
     bloquear(`a tag ${tag} já existe.`, [
-      `Alguém já publicou a versão ${versao}. Tags são imutáveis: não mova nem`,
-      "recrie a existente.",
+      ...alinhar([
+        ["Última release conhecida", anterior ? `v${anterior}` : "nenhuma"],
+        ["Tag calculada", tag],
+      ]),
       "",
-      ...COMO_SUBIR_A_VERSAO,
+      "A lista de tags desta pipeline está desatualizada em relação ao projeto.",
+      "Rode a pipeline mais recente da branch padrão e publique de novo.",
     ]);
   }
 
@@ -243,26 +250,48 @@ export async function criarRelease({
     token,
     recurso: `${recursoProjeto}/repository/tags`,
     metodo: "POST",
-    corpo: {
-      tag_name: tag,
-      ref: commit,
-      message: `Release ${tag}`,
-    },
+    corpo: { tag_name: tag, ref: commit, message: `Release ${tag}` },
     fetchImpl,
   });
   if (tagCriada?.commit?.id !== commit) {
     falhar(`A API criou ${tag}, mas não confirmou o commit esperado ${commit}.`);
   }
 
-  return { tag, versao, tagAnterior, commit };
+  return { tag, versao, tipo, tagAnterior: anterior, commit };
+}
+
+function interpretarArgumentos(argumentos) {
+  const opcoes = { tipo: null, ajuda: false };
+  for (let indice = 0; indice < argumentos.length; indice += 1) {
+    const argumento = argumentos[indice];
+    if (argumento === "--help" || argumento === "-h") opcoes.ajuda = true;
+    else if (argumento === "--tipo") {
+      const valor = argumentos[indice + 1];
+      if (!valor || valor.startsWith("--")) throw new Error("--tipo exige patch, minor ou major.");
+      opcoes.tipo = valor;
+      indice += 1;
+    } else throw new Error(`Argumento inesperado: ${argumento}`);
+  }
+  return opcoes;
 }
 
 async function executar() {
-  const release = await criarRelease();
+  const opcoes = interpretarArgumentos(processo.argv.slice(2));
+  if (opcoes.ajuda) {
+    console.log(`Uso:
+  node scripts/criar-release.mjs --tipo <patch|minor|major>
+
+Calcula a próxima versão a partir da última tag e cria a tag pela API.
+Nenhum arquivo é editado: a tag é a fonte de verdade da versão.`);
+    return;
+  }
+
+  const release = await criarRelease({ tipo: opcoes.tipo || processo.env.TIPO_RELEASE });
   console.log("=== Release criada ===");
+  console.log(`Tipo: ${release.tipo}`);
+  console.log(`Release anterior: ${release.tagAnterior ? `v${release.tagAnterior}` : "nenhuma"}`);
   console.log(`Tag: ${release.tag}`);
   console.log(`Commit: ${release.commit}`);
-  console.log(`Release anterior: ${release.tagAnterior ? `v${release.tagAnterior}` : "nenhuma"}`);
   console.log("A pipeline da tag continuará a distribuição automaticamente.");
 }
 

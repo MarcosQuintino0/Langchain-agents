@@ -94,7 +94,7 @@ sequenceDiagram
     actor QA as QA responsável
     participant MR as Merge Request central
     participant MASTER as Pipeline master
-    participant REL as criar-release
+    participant REL as botão de release
     participant TAG as Tag protegida
     participant IMP as calcular-impacto
     participant ART as plano-impacto.json
@@ -102,10 +102,10 @@ sequenceDiagram
     participant BOT as QA Skills Bot
     participant CONS as Consumidor
 
-    QA->>MR: revisa versão, skills e código
+    QA->>MR: revisa skills e código
     MR->>MASTER: merge aprovado
     MASTER->>IMP: valida e calcula impacto
-    QA->>REL: executa job manual
+    QA->>REL: escolhe patch, minor ou major
     REL->>TAG: cria vX.Y.Z no SHA validado
     TAG->>IMP: inicia pipeline
     IMP->>ART: skills + consumidores impactados

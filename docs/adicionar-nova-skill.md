@@ -345,11 +345,7 @@ npm test
 npm run docs:build
 ```
 
-Skill nova é capacidade nova: suba a versão no mesmo MR, ou a validação reprova.
-
-```bash
-npm run versao:minor
-```
+Você não precisa mexer em versão: quem publica a release escolhe o incremento na pipeline.
 
 Depois confira no diff o que nenhuma validação enxerga:
 

@@ -92,8 +92,8 @@ sequenceDiagram
     participant A as Projeto consumidor
     actor Q as QA do produto
 
-    R->>G: executa criar-release manual na master
-    G->>G: cria tag vX.Y.Z no SHA validado
+    R->>G: escolhe patch, minor ou major na master
+    G->>G: calcula da última tag e cria vX.Y.Z no SHA validado
     G->>C: tag inicia pipeline e compara versões
     C-->>P: plano-impacto.json
     Note over P: só executa se QA_SKILLS_PUBLISH_ENABLED = true
@@ -132,7 +132,7 @@ qa-agent-skills/
 ├── scripts/
 │   ├── sincronizar-skills.mjs      # arquivos locais e impacto
 │   ├── validar-skill.mjs           # conformidade das skills com o padrão
-│   ├── criar-release.mjs           # valida versão e cria a tag pela API
+│   ├── criar-release.mjs           # calcula a versão da última tag e cria a tag
 │   └── publicar-atualizacoes.mjs   # Git e API do GitLab
 ├── tests/                          # fixtures isoladas, sem GitLab real
 ├── catalog.json                    # skills e dependências

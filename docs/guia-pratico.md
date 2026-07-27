@@ -33,16 +33,10 @@ npm test
 npm run docs:build
 ```
 
-4. Suba a versão no mesmo MR — a mudança em `skills/` chega ao consumidor:
-
-```powershell
-npm run versao:minor
-```
-
-5. Confira o diff: nenhuma cópia em projeto consumidor deve ser editada.
-6. Faça commit, push e MR para a `master` central.
-7. Depois do merge, execute `criar-release` na pipeline mais recente da `master`.
-8. Revise os MRs abertos pelo bot.
+4. Confira o diff: nenhuma cópia em projeto consumidor deve ser editada.
+5. Faça commit, push e MR para a `master` central.
+6. Quando for hora de publicar, escolha o botão de release na pipeline mais recente da `master`.
+7. Revise os MRs abertos pelo bot.
 
 !!! example "Impacto esperado"
     Alterar `skill-a` seleciona os consumidores que a declaram **e** os que declaram `skill-b`,
@@ -147,11 +141,11 @@ Detalhes e cuidados estão em [Sincronização manual](sincronizacao-manual.md).
 
 1. Confirme que o MR central foi mesclado.
 2. Confirme `validar` e `calcular-impacto` verdes na pipeline mais recente da `master`.
-3. Confirme que a versão foi atualizada no MR com `npm run versao:patch|minor|major`, conforme
-   [Releases e versionamento](releases-e-versionamento.md#qual-usar).
+3. Leia o bloco **Como classificar esta release** no log do `calcular-impacto`.
 4. Confirme tags `v*` protegidas.
 5. Confirme token e flag de publicação.
-6. Execute a job manual `criar-release`.
+6. Escolha `release:1-patch`, `release:2-minor` ou `release:3-major`, conforme
+   [Releases e versionamento](releases-e-versionamento.md#qual-botao-usar).
 7. Acompanhe a nova pipeline da tag.
 8. Revise cada MR consumidor.
 
@@ -163,7 +157,6 @@ Detalhes e cuidados estão em [Sincronização manual](sincronizacao-manual.md).
 - [ ] JSON está válido.
 - [ ] `npm run validar` passou.
 - [ ] `npm run validar:skills` passou.
-- [ ] A versão foi incrementada, se a mudança altera `skills/` ou `catalog.json`.
 - [ ] `npm test` passou.
 - [ ] `mkdocs build --strict` passou.
 - [ ] O impacto esperado está claro na descrição do MR.

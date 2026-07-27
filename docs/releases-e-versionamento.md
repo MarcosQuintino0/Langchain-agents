@@ -3,30 +3,35 @@
 Uma tag transforma o estado da `master` numa versão imutável. A pipeline usa essa fronteira para
 comparar o que mudou desde a tag anterior.
 
-## Como subir a versão
+## Onde a versão fica
 
-Um comando, escolhido pelo tipo da mudança:
+Em lugar nenhum — a **tag é a fonte de verdade**. Nenhum arquivo do repositório guarda o número, e
+por isso ninguém precisa lembrar de atualizá-lo.
 
-```bash
-npm run versao:patch     # correção compatível
-npm run versao:minor     # nova capacidade ou skill nova
-npm run versao:major     # mudança incompatível
+Quem publica escolhe o incremento na pipeline da branch padrão, entre três botões:
+
+```text
+release:1-patch     correção compatível
+release:2-minor     nova capacidade ou skill nova
+release:3-major     mudança incompatível
 ```
 
-O comando atualiza **`package.json` e `package-lock.json` juntos** — os dois precisam declarar a
-mesma versão, e a release é bloqueada se divergirem. Por isso não edite os arquivos à mão.
+A pipeline lê a última tag publicada, aplica o incremento escolhido e cria a tag nova no commit já
+validado. Sem commit, sem push, sem editar arquivo.
 
-Ele também não cria tag local: quem cria tag neste projeto é a pipeline.
+```text
+última tag v1.3.0  +  release:2-minor  →  cria a tag v1.4.0
+```
 
-### O que cada comando produz
+### O que cada botão produz
 
 Partindo sempre da mesma versão, para dar para comparar:
 
-| Versão atual | `versao:patch` | `versao:minor` | `versao:major` |
+| Última tag | `release:1-patch` | `release:2-minor` | `release:3-major` |
 | --- | --- | --- | --- |
-| `1.3.0` | `1.3.1` | `1.4.0` | `2.0.0` |
-| `1.3.5` | `1.3.6` | `1.4.0` | `2.0.0` |
-| `2.7.9` | `2.7.10` | `2.8.0` | `3.0.0` |
+| `v1.3.0` | `v1.3.1` | `v1.4.0` | `v2.0.0` |
+| `v1.3.5` | `v1.3.6` | `v1.4.0` | `v2.0.0` |
+| `v2.7.9` | `v2.7.10` | `v2.8.0` | `v3.0.0` |
 
 Duas coisas que costumam surpreender:
 
@@ -35,7 +40,9 @@ Duas coisas que costumam surpreender:
 - **Não há "vai um" entre as partes.** De `2.7.9`, o `patch` vira `2.7.10`, e não `2.8.0`. Cada
   número cresce sozinho, sem limite.
 
-### Qual usar
+Catálogo que ainda não tem release parte de `0.0.0`: o primeiro `major` publica `v1.0.0`.
+
+### Qual botão usar
 
 As tags seguem `vMAJOR.MINOR.PATCH`. A pergunta que decide é sempre a mesma: **o que muda para quem
 recebe a skill?**
@@ -90,36 +97,40 @@ Tagueie somente commit já mesclado e validado na `master`. Não crie tag em bra
 
 ## Procedimento
 
-1. **No mesmo MR da mudança**, rode o comando de versão correspondente.
-2. Aguarde revisão, pipeline do MR e merge na `master`.
-3. Na pipeline mais recente da `master`, confirme `validar` e `calcular-impacto` verdes.
-4. Revise no log quais skills e consumidores foram selecionados.
-5. Execute manualmente `criar-release`.
-6. Acompanhe a nova pipeline da tag: `validar`, `calcular-impacto` e `publicar-atualizacoes`.
-7. Revise os MRs consumidores.
+Quem contribui não faz nada de diferente: abre o MR, é revisado, mescla. A release é um ato à parte.
 
-A versão faz parte do MR e, portanto, da revisão: quem aprova concorda também com a classificação da
-mudança.
+Quando decidir publicar:
 
-!!! info "A pipeline cobra isso no MR"
-    Se o MR alterar `skills/` ou `catalog.json` sem subir a versão, o job `validar-versao` reprova e
-    diz qual comando rodar. É melhor descobrir ali do que depois do merge, com a release travada.
+1. Abra a pipeline **mais recente** da `master`.
+2. Confirme `validar` e `calcular-impacto` verdes.
+3. Leia no log do `calcular-impacto` o bloco **Como classificar esta release** — ele mostra o que
+   acumulou desde a última tag e sinaliza remoções, que são o gatilho objetivo de `major`.
+4. Escolha **um** dos três botões.
+5. Acompanhe a nova pipeline da tag: `validar`, `calcular-impacto` e `publicar-atualizacoes`.
+6. Revise os MRs abertos nos consumidores.
 
-    Mudança só na documentação da plataforma, em `tests/` ou nas ferramentas centrais **não** exige
-    versão nova — nada disso chega ao consumidor.
+!!! warning "Clique em um botão só"
+    Os três aparecem juntos, mas a release é uma. Se dois forem acionados, a pipeline recusa o
+    segundo: um commit vira no máximo uma release, porque publicar duas vezes o mesmo código criaria
+    versões idênticas e MRs repetidos nos consumidores.
 
-## Controles da job manual
+    Escolha errada não tem desfazer — tag não se move. Um `major` clicado sem querer queima um número
+    e abre MRs que alguém vai precisar fechar.
 
-Antes de criar a tag, `criar-release` confirma que:
+## Controles antes de criar a tag
 
-- a execução pertence à branch padrão;
-- `package.json` e `package-lock.json` possuem a mesma versão SemVer;
-- a versão é maior que todas as releases existentes;
-- a tag ainda não existe;
-- o SHA da pipeline ainda é o HEAD atual da `master`.
+O botão confirma cinco coisas e recusa a release se alguma falhar:
 
-Se outro merge avançou a `master`, uma pipeline antiga falha de forma segura. Use sempre a pipeline
-mais recente. A tag é criada pela API no SHA validado e inicia automaticamente a pipeline de tag.
+| Controle | Por que existe |
+| --- | --- |
+| A pipeline é da branch padrão | A tag precisa nascer de commit revisado e mesclado. |
+| O commit ainda não tem tag | Um commit vira no máximo uma release. |
+| A pipeline é a mais recente | Impede publicar um commit antigo depois de outro merge. |
+| A tag calculada não existe no projeto | Protege contra lista de tags desatualizada. |
+| O token está disponível | A tag é criada pela API, com credencial protegida. |
+
+Cada recusa explica no log o estado observado e o que fazer. A tag é criada pela API no SHA
+validado e inicia automaticamente a pipeline de distribuição.
 
 !!! warning "Tag errada"
     Não mova silenciosamente uma tag já publicada. Pare a distribuição, informe o time e crie uma
