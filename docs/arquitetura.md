@@ -7,44 +7,46 @@ importante é separar **autoria**, **distribuição** e **uso**.
 
 ```mermaid
 flowchart TB
+    QA[QAs mantenedores]
+
     subgraph CENTRAL[Repositório qa-agent-skills]
         SK[skills/]
-        CAT[catalog.json]
-        CON[consumers.json]
-        SYNC[sincronizador]
-        PUB[publicador]
-        PIPE[pipeline de release]
-    end
-
-    subgraph BACKEND[Repositório backend]
-        CODE[Código da aplicação]
-        GRAPH[Grafo e evidências]
+        CAT[catalog.json<br/>consumers.json]
+        VAL[Validação<br/>catálogo + conformidade + testes]
+        PIPE[Pipeline de release]
+        SYNC[Sincronizador]
+        PUB[Publicador]
     end
 
     subgraph CONSUMER[Repositório de automação]
-        TESTS[Testes Cypress]
         LOCAL[.agents/skills]
         LOCK[skills.lock.json]
         CONTEXT[.agents/context]
-        CONFIG[Profiles e configuração local]
+        WORK[Automação do produto]
     end
 
-    QA[QAs mantenedores] --> SK
-    SK --> CAT
-    CON --> PIPE
-    CAT --> PIPE
+    QA -->|edita| SK
+    QA -->|cadastra| CAT
+    SK --> VAL
+    CAT --> VAL
+    VAL -->|só passa se aprovado| PIPE
     PIPE --> SYNC
-    SYNC --> PUB
+    SYNC -->|projeção distribuída| PUB
     PUB -->|branch + MR| LOCAL
     PUB --> LOCK
-    CODE -->|somente leitura e análise| TESTS
-    CODE --> GRAPH
-    LOCAL --> AI[GitLab Duo / Codex / Claude]
-    CONTEXT --> AI
-    GRAPH --> AI
-    CONFIG --> AI
-    AI --> TESTS
+
+    LOCAL --> AI[Agente de IA]
+    CONTEXT -->|especializa| AI
+    AI --> WORK
 ```
+
+Três leituras importantes desse desenho:
+
+- **a validação fica entre a autoria e a release**: nada chega ao consumidor sem passar por ela;
+- **o publicador só cria branch e MR**, nunca faz merge — a decisão final é de uma pessoa no
+  repositório consumidor;
+- **o contexto local não vem do catálogo**: ele nasce e vive no consumidor, e apenas especializa o
+  que a skill genérica já define.
 
 ## Três responsabilidades, três lugares
 
@@ -54,8 +56,9 @@ flowchart TB
 | Consumidor de automação | Testes, profiles, massa e particularidades do produto. | Time de QA do produto. |
 | Backend | Implementação real usada como evidência para criar os testes. | Desenvolvedores; QAs consultam. |
 
-Misturar essas camadas causa manutenção duplicada. Uma rota específica do CRM não pertence à skill
-genérica; uma regra de qualidade válida para todas as APIs não deve ficar escondida só no CRM.
+Misturar essas camadas causa manutenção duplicada. Uma rota específica de um produto não pertence à
+skill genérica; uma regra de qualidade válida para todos os produtos não deve ficar escondida dentro
+de um consumidor só.
 
 ## Fluxo de autoria
 
@@ -68,7 +71,9 @@ sequenceDiagram
     participant D as MkDocs
 
     QA->>F: altera skill, cadastro ou ferramenta
-    QA->>T: npm run validar + npm test
+    QA->>T: npm run validar
+    QA->>T: npm run validar:skills
+    QA->>T: npm test
     QA->>D: mkdocs build --strict
     QA->>F: commit e push
     F->>M: Merge Request revisado
@@ -91,6 +96,7 @@ sequenceDiagram
     G->>G: cria tag vX.Y.Z no SHA validado
     G->>C: tag inicia pipeline e compara versões
     C-->>P: plano-impacto.json
+    Note over P: só executa se QA_SKILLS_PUBLISH_ENABLED = true
     P->>B: usa token protegido
     B->>A: clona defaultBranch
     B->>A: cria automation/qa-skills-vX.Y.Z
@@ -110,9 +116,7 @@ flowchart LR
     JOB --> BOT[Service account]
     BOT -->|Developer| FEATURE[Branch automation/*]
     FEATURE --> MR[Merge Request]
-    MR -.->|exige decisão humana| TARGET[develop/master]
-
-    BOT -. o código não solicita merge .-> TARGET
+    MR -.->|exige decisão humana| TARGET[branch de destino]
 ```
 
 O papel `Developer` permite criar a branch e o MR nas configurações esperadas. A garantia de que o
@@ -123,13 +127,11 @@ destino deve exigir a revisão/aprovação definida no GitLab.
 
 ```text
 qa-agent-skills/
-├── skills/                         # conteúdo oficial
-│   ├── graphify/
-│   ├── qa-api/
-│   └── qa-api-fuzz/
+├── skills/                         # conteúdo oficial, uma pasta por skill
 ├── docs/                           # este portal
 ├── scripts/
 │   ├── sincronizar-skills.mjs      # arquivos locais e impacto
+│   ├── validar-skill.mjs           # conformidade das skills com o padrão
 │   ├── criar-release.mjs           # valida versão e cria a tag pela API
 │   └── publicar-atualizacoes.mjs   # Git e API do GitLab
 ├── tests/                          # fixtures isoladas, sem GitLab real
@@ -152,8 +154,8 @@ Duo, Codex e Claude e continua disponível offline.
 ### Por que não submodule
 
 Submodule apontaria para um repositório inteiro e exigiria atualização de ponteiro em cada
-consumidor. Também não resolve naturalmente a seleção: um projeto frontend não deveria carregar
-todas as skills de API.
+consumidor. Também não resolve naturalmente a seleção: cada consumidor deve receber somente as
+skills que declara, e não o catálogo inteiro.
 
 ### Por que não npm
 

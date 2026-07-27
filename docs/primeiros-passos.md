@@ -40,6 +40,7 @@ documentação.
 
 ```powershell
 npm run validar
+npm run validar:skills
 npm test
 npm run docs:build
 ```
@@ -47,6 +48,7 @@ npm run docs:build
 | Comando | O que confirma |
 | --- | --- |
 | `npm run validar` | Catálogo, nomes, paths, dependências, exclusões, consumidores e `SKILL.md`. |
+| `npm run validar:skills` | Conformidade de cada skill com o padrão do projeto. |
 | `npm test` | Sincronização, hashes, impacto, release, publicador e contratos das skills. |
 | `npm run docs:build` | Menu, links, Markdown e configuração do MkDocs em modo estrito. |
 
@@ -77,7 +79,7 @@ gerenciada e pode ser substituída na próxima sincronização.
 ## 6. Escolha a tarefa
 
 - Para melhorar uma skill existente, use o [Guia prático](guia-pratico.md).
-- Para criar `qa-frontend` ou outra capacidade, use [Adicionar uma nova skill](adicionar-nova-skill.md).
+- Para criar uma capacidade nova, use [Adicionar uma nova skill](adicionar-nova-skill.md).
 - Para conhecer e usar as skills do catálogo, veja [Skills disponíveis](skills/index.md).
 - Para publicar uma versão, leia [Releases e versionamento](releases-e-versionamento.md).
 
@@ -86,6 +88,7 @@ gerenciada e pode ser substituída na próxima sincronização.
 - [ ] Node atende ao mínimo do `package.json`.
 - [ ] `npm ci` terminou sem erro.
 - [ ] `npm run validar` passou.
+- [ ] `npm run validar:skills` passou.
 - [ ] `npm test` passou.
 - [ ] `npm run docs:build` passou sem warning.
 - [ ] o portal abriu no navegador.

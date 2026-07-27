@@ -86,8 +86,13 @@ function interpretarArgumentos(argumentos) {
   return { comando, opcoes };
 }
 
+/**
+ * O limite de 64 caracteres é o da especificação aberta de Agent Skills, a mesma
+ * que o linter de conformidade aplica. Manter os dois iguais evita um nome que
+ * passa em uma validação e é rejeitado na outra.
+ */
 function validarNome(nome, descricao) {
-  if (!/^[a-z0-9-]{1,63}$/.test(nome)) falhar(`${descricao} inválido: ${nome}`);
+  if (!/^[a-z0-9-]{1,64}$/.test(nome)) falhar(`${descricao} inválido: ${nome}`);
 }
 
 function normalizarExclusoes(exclusoes, descricao) {

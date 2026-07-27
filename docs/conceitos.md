@@ -6,8 +6,8 @@ diferença entre eles evita quase toda confusão operacional.
 ## Skill
 
 Uma **skill** é um conjunto versionado de instruções, referências, exemplos e ferramentas que ajuda
-uma IA a executar um trabalho seguindo o padrão da Qualidade. `qa-api`, por exemplo, explica como
-analisar contrato e backend e como criar testes Cypress de API.
+uma IA a executar um trabalho seguindo o padrão da Qualidade. Para ver o que cada skill do catálogo
+faz, veja [Conhecer as skills](skills/index.md).
 
 Uma skill não é executada sozinha pela pipeline. Ela é conteúdo que fica disponível dentro do
 projeto onde a IA trabalha.
@@ -34,8 +34,8 @@ Nem toda skill precisa de todas essas pastas.
 
 ## Projeto consumidor
 
-É um repositório de automação que recebe uma cópia gerenciada das skills em `.agents/skills`.
-Exemplo: `crm-backend-e2e-cypress`.
+É um repositório de automação que recebe uma cópia gerenciada das skills em `.agents/skills`. Os
+projetos cadastrados hoje estão em `consumers.json`.
 
 O consumidor não precisa saber onde cada arquivo nasceu. Para GitLab Duo, Codex ou Claude, a skill
 está local no próprio repositório.
@@ -59,7 +59,7 @@ token da service account para clonar consumidores, criar branches, fazer push e 
 
 ## Release e tag
 
-Uma release é uma versão imutável do catálogo, identificada por tag SemVer como `v1.2.1`.
+Uma release é uma versão imutável do catálogo, identificada por tag SemVer como `v1.4.0`.
 O publicador trabalha com tags, não com qualquer commit solto da `master`.
 
 ## Lock
@@ -86,15 +86,15 @@ Esta separação é importante:
 
 | Necessidade | Onde deve ficar |
 | --- | --- |
-| Regra válida para qualquer API | `skills/qa-api`. |
-| Orientação de IA específica do CRM | `.agents/context/qa-api.md` no consumidor. |
-| Massa, rota ou configuração executável do CRM | Código ou configuração do consumidor. |
-| Configuração de fuzzing do produto | `.agents/config/qa-api-fuzz/profiles`. |
+| Regra válida para qualquer produto | `skills/<nome-da-skill>` no catálogo. |
+| Orientação de IA específica de um produto | `.agents/context/<nome-da-skill>.md` no consumidor. |
+| Massa, rota ou configuração executável | Código ou configuração do consumidor. |
+| Configuração que a skill lê em runtime | `.agents/config/<nome-da-skill>/` no consumidor. |
 | Uma metodologia realmente diferente e reutilizável | Nova skill no catálogo. |
 
-Evite criar `qa-api-crm`, `qa-api-ressus` ou outra cópia completa só porque um produto tem uma
-peculiaridade. Primeiro tente representar a diferença em configuração, profile ou documentação
-local. Uma skill especializada só faz sentido quando o fluxo é realmente distinto e reutilizável.
+Evite criar uma cópia completa da skill com o nome do produto só porque ele tem uma peculiaridade.
+Primeiro tente representar a diferença em configuração ou contexto local. Uma skill especializada só
+faz sentido quando o fluxo é realmente distinto e reutilizável.
 
 Veja [Contexto local dos produtos](contexto-local-dos-produtos.md) para a estrutura, a descoberta
 por diferentes IAs e a ordem de decisão entre regra corporativa e peculiaridade local.
@@ -102,10 +102,10 @@ por diferentes IAs e a ordem de decisão entre regra corporativa e peculiaridade
 ## Fonte oficial versus cópia gerada
 
 ```text
-qa-agent-skills/skills/qa-api/        <- fonte oficial, editável
+qa-agent-skills/skills/skill-a/          <- fonte oficial, editável
 
-crm-backend-e2e-cypress/
-└── .agents/skills/qa-api/            <- cópia gerada, não editar à mão
+projeto-automation/
+└── .agents/skills/skill-a/              <- cópia gerada, não editar à mão
 ```
 
 Se alguém editar a cópia gerada, a verificação de hashes detecta a divergência. A correção deve ser

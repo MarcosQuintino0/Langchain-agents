@@ -25,6 +25,8 @@ validar:
   script:
     - echo "Validando catálogo, dependências e testes..."
     - npm run validar
+    # Conformidade das skills: erros reprovam, avisos ficam registrados no log.
+    - npm run validar:skills
     - npm test
 
 calcular-impacto:

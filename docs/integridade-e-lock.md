@@ -8,24 +8,24 @@ instalada**, **quais dependências entraram** e **se alguém modificou a cópia*
 ```json
 {
   "schemaVersion": 1,
-  "catalogProject": "nexdom/.../qa-agent-skills",
-  "consumerProject": "nexdom/.../crm-backend-e2e-cypress",
-  "resolvedRelease": "v1.2.1",
+  "catalogProject": "grupo/subgrupo/qa-agent-skills",
+  "consumerProject": "grupo/projeto-automation",
+  "resolvedRelease": "v1.4.0",
   "resolvedCommit": "d331e9fa3009c45e1c06178b4efff1bb066203db",
   "installed": [
     {
-      "name": "graphify",
+      "name": "skill-a",
       "direct": false,
       "sha256": "fb1c0615...",
       "files": 9,
       "excluded": []
     },
     {
-      "name": "qa-api",
+      "name": "skill-b",
       "direct": true,
       "sha256": "2f8920f1...",
       "files": 13,
-      "excluded": []
+      "excluded": ["evals/**"]
     }
   ]
 }
@@ -41,6 +41,9 @@ instalada**, **quais dependências entraram** e **se alguém modificou a cópia*
 | `sha256` | Impressão digital de paths e conteúdos. |
 | `files` | Quantidade de arquivos usada como verificação adicional. |
 | `excluded` | Paths que existiam na fonte, mas não faziam parte do pacote instalado. |
+
+No exemplo, `skill-a` entrou como dependência (`direct: false`) e `skill-b` foi declarada pelo
+consumidor. Só `skill-b` declara exclusões: os `evals/**` ficaram no catálogo e não foram instalados.
 
 ## Como o hash é calculado
 
@@ -80,14 +83,14 @@ Depois da normalização: ambos usam LF para o cálculo.
 Essa correção não ignora mudanças no texto. Alterar uma letra, adicionar arquivo ou renomear path
 continua mudando o hash.
 
-Uma mudança em qualquer arquivo da `qa-api` atual muda o hash instalado, pois ela não declara
-exclusões. Em uma skill que use `distribution.exclude`, arquivos excluídos ficam fora da projeção.
-Alterar a própria lista `excluded`, uma referência ou um script distribuído muda o contrato da
+Em uma skill sem exclusões, mudar qualquer arquivo muda o hash instalado. Em uma skill que use
+`distribution.exclude`, os arquivos excluídos ficam fora da projeção e alterá-los não muda o hash —
+mas alterar a própria lista `excluded`, uma referência ou um script distribuído muda o contrato da
 distribuição e é validado pelo sincronizador.
 
 ## O que acontece com edição manual
 
-Se alguém editar `.agents/skills/qa-api/SKILL.md` diretamente no consumidor:
+Se alguém editar um arquivo dentro de `.agents/skills/` diretamente no consumidor:
 
 ```powershell
 node scripts/sincronizar-skills.mjs verificar `

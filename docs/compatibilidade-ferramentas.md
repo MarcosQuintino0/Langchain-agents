@@ -40,15 +40,15 @@ vez só, e o atalho é apenas um segundo nome para chegar até eles.
 projeto-consumidor/
 ├── .agents/
 │   └── skills/            ← ÚNICA cópia real (o sincronizador grava só aqui)
-│       ├── qa-api/
-│       ├── qa-api-fuzz/
-│       └── graphify/
+│       ├── skill-a/
+│       ├── skill-b/
+│       └── skill-c/
 └── .claude/
     └── skills  ──────────→ atalho para .agents/skills   (para o Claude Code)
 ```
 
-Quando o Claude Code procura `.claude/skills/qa-api/SKILL.md`, o Windows o redireciona para
-`.agents/skills/qa-api/SKILL.md`. Como não existe cópia, **toda atualização feita pelo sincronizador
+Quando o Claude Code procura `.claude/skills/<skill>/SKILL.md`, o Windows o redireciona para
+`.agents/skills/<skill>/SKILL.md`. Como não existe cópia, **toda atualização feita pelo sincronizador
 aparece no atalho na mesma hora** — afinal, é a mesma pasta.
 
 ## Passo a passo: Claude Code
@@ -94,8 +94,8 @@ do seu projeto. Para confirmar que os arquivos aparecem pelo novo caminho:
 Get-ChildItem .claude\skills
 ```
 
-Você deve ver `qa-api`, `graphify` e as demais skills instaladas — as mesmas que estão em
-`.agents\skills`.
+Você deve ver as mesmas skills que estão em `.agents\skills` — se as duas listas batem, o atalho
+está correto.
 
 ### 4. Impeça o atalho de ser versionado
 

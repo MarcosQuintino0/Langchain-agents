@@ -23,37 +23,23 @@ não abre Merge Request.
 
 ## Fluxo da sincronização
 
-```text
-consumers.json
-       |
-       v
-localizarConsumidor
-       |
-       v
-carregarCatalogo
-       |
-       v
-resolverSkills  ---- inclui dependências
-       |
-       v
-aplicar distribution.exclude
-       |
-       v
-copiar projeção para pasta temporária
-       |
-       v
-atualizar .agents/skills
-       |
-       v
-calcular hashes e gerar skills.lock.json
+```mermaid
+flowchart TD
+    CON[consumers.json] --> LOC[localizarConsumidor]
+    LOC --> CAT[carregarCatalogo]
+    CAT --> RES[resolverSkills]
+    RES -->|inclui dependências| EXC[Aplicar distribution.exclude]
+    EXC --> TMP[Copiar projeção para pasta temporária]
+    TMP --> APL[Atualizar .agents/skills]
+    APL --> LOCK[Calcular hashes e gravar skills.lock.json]
 ```
 
 ## Decisões importantes do código
 
 ### Dependências antes da skill principal
 
-`resolverSkills` usa uma busca em profundidade. Assim, ao solicitar `qa-api`, o resultado fica
-`graphify` e depois `qa-api`. A mesma busca detecta uma dependência inexistente ou circular.
+`resolverSkills` usa uma busca em profundidade. Ao solicitar uma skill, cada dependência aparece
+antes de quem depende dela, e a mesma busca detecta dependência inexistente ou circular.
 
 ### Skills locais são preservadas
 
@@ -65,7 +51,7 @@ que não esteja no lock não é apagada.
 Os arquivos distribuíveis são copiados primeiro para `.skills-sync-tmp-*`. Isso evita iniciar a
 atualização da pasta definitiva antes que todas as skills estejam disponíveis. Quando uma skill
 declara caminhos em `distribution.exclude`, esses materiais permanecem na fonte e não entram no
-temporário. A `qa-api` atual não possui exclusões de distribuição.
+temporário.
 
 ### Projeção de distribuição
 
@@ -113,6 +99,7 @@ Depois de modificar o sincronizador:
 
 ```bash
 npm run validar
+npm run validar:skills
 npm test
 ```
 
@@ -175,11 +162,11 @@ conhecidos são repetidos sem esconder outras falhas.
 O lock anterior define o conjunto sob responsabilidade do sincronizador. Isso é proposital:
 
 ```text
-lock anterior: graphify, qa-api
-novo resultado: graphify, qa-api-fuzz
+lock anterior: skill-a, skill-b
+novo resultado: skill-a, skill-c
 ```
 
-Nesse cenário, `qa-api` só seria removida se não fosse dependência de `qa-api-fuzz`. Uma pasta local
+Nesse cenário, `skill-b` só seria removida se não fosse dependência de `skill-c`. Uma pasta local
 fora do lock não é removida. Nomes vindos do lock passam novamente por validação para impedir path
 traversal caso o JSON tenha sido adulterado.
 
@@ -215,5 +202,8 @@ Os testes criam diretórios temporários dentro da raiz controlada, usam fixture
 o conteúdo ao final. Cenários do publicador em modo simulação não recebem token e não acessam rede.
 O teste de execução sem token confirma que a falha acontece antes de qualquer tentativa externa.
 
-Além dos testes unitários, a suíte executa a `qa-api-fuzz` num layout de consumidor temporário para
-detectar quebra real de dependência ou path.
+!!! warning "O motor de uma skill não é coberto pela suíte central"
+    O `npm test` roda `tests/**/*.test.mjs`. Um teste que a skill distribui dentro do próprio pacote
+    — para quem mantém o consumidor rodar depois de instalado — fica fora desse alcance e **não é
+    executado pela CI central**. Se o comportamento de um motor precisa ser garantido aqui, o teste
+    correspondente precisa existir em `tests/skills/<nome>/`.

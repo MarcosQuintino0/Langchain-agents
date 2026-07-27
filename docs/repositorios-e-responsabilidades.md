@@ -18,17 +18,17 @@ Não coloque aqui:
 
 - URL, credencial ou massa de um produto;
 - código do backend;
-- testes Cypress específicos do CRM;
+- automação específica de um produto;
 - token da service account em arquivo;
 - profile que só faz sentido para uma única automação.
 
-## Consumidor: `crm-backend-e2e-cypress`
+## Consumidor
 
-É onde a skill é usada. O repositório contém os testes, schemas, payloads e particularidades do
+É onde a skill é usada. O repositório contém a automação, schemas, payloads e particularidades do
 produto. A pasta `.agents/skills` é gerenciada pelo catálogo.
 
 ```text
-crm-backend-e2e-cypress/
+projeto-automation/
 ├── .agents/
 │   ├── skills/                     # gerado pelo catálogo
 │   ├── skills.lock.json            # recibo da versão instalada
@@ -40,8 +40,9 @@ crm-backend-e2e-cypress/
 ```
 
 !!! warning "Não edite a cópia"
-    Uma mudança em `.agents/skills/qa-api` deve nascer em `qa-agent-skills/skills/qa-api`. Se a
-    necessidade for exclusiva do CRM, use configuração ou código local fora da skill gerenciada.
+    Uma mudança em `.agents/skills/<skill>` deve nascer em `qa-agent-skills/skills/<skill>`. Se a
+    necessidade for exclusiva de um produto, use configuração ou código local fora da skill
+    gerenciada.
 
 ## Backend
 
@@ -50,38 +51,32 @@ validações. O QA não precisa ter permissão de escrita nesse repositório; le
 
 | Ação | Catálogo | Consumidor | Backend |
 | --- | :---: | :---: | :---: |
-| Alterar padrão corporativo de API | ✅ | ❌ | ❌ |
-| Criar teste Cypress do CRM | ❌ | ✅ | ❌ |
+| Alterar um padrão corporativo | ✅ | ❌ | ❌ |
+| Criar a automação de um produto | ❌ | ✅ | ❌ |
 | Corrigir regra da aplicação | ❌ | ❌ | Desenvolvedor |
-| Configurar profile de fuzzing do CRM | ❌ | ✅ | ❌ |
-| Consultar controller/DTO/validação | ❌ | IA/QA | Somente leitura |
+| Configurar algo específico do produto | ❌ | ✅ | ❌ |
+| Consultar código como evidência | ❌ | IA/QA | Somente leitura |
 
 ## Onde colocar uma peculiaridade
 
-Use esta árvore de decisão:
+A árvore de decisão está em
+[Adicionar uma nova skill](adicionar-nova-skill.md#antes-de-criar-e-mesmo-uma-nova-skill). Aqui
+ficam dois casos concretos que costumam gerar dúvida.
 
-```mermaid
-flowchart TD
-    N[Nova regra ou peculiaridade] --> Q1{Serve para vários produtos?}
-    Q1 -- Não --> LOCAL[Configuração, profile ou documentação local]
-    Q1 -- Sim --> Q2{É parte da metodologia da skill existente?}
-    Q2 -- Sim --> GENERIC[Melhorar a skill genérica]
-    Q2 -- Não --> Q3{Tem fluxo próprio e reutilizável?}
-    Q3 -- Sim --> NEW[Nova skill com dependências explícitas]
-    Q3 -- Não --> REF[Referência ou template compartilhado]
-```
+### Um produto exige um header obrigatório
 
-### Exemplo: Ressus tem um header obrigatório
+Isso normalmente **não** justifica uma skill nova com o nome do produto. O header pode ficar no
+cliente da automação ou numa configuração local. A skill genérica só precisa explicar como localizar
+e validar headers obrigatórios.
 
-Isso normalmente não justifica `qa-api-ressus`. O header pode ficar no cliente da automação ou num
-profile do Ressus. A skill genérica apenas precisa explicar como localizar e validar headers
-obrigatórios.
+### Um produto usa dois backends
 
-### Exemplo: CRM usa dois backends
+O consumidor pode declarar dois alvos e duas configurações; a skill continua genérica. Só criamos
+uma skill específica quando existe uma **metodologia nova** que também faz sentido para outros
+consumidores — não quando muda um dado.
 
-O consumidor pode declarar dois alvos, grafos e configurações. `qa-api` continua genérica. Só
-criamos uma skill específica se houver uma metodologia nova que também faça sentido para outros
-consumidores.
+A regra prática: peculiaridade de **dado** é contexto local; peculiaridade de **método** pode ser
+skill.
 
 ## Modelo de acesso recomendado
 

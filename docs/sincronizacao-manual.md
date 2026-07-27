@@ -9,8 +9,8 @@ Execute na raiz de `qa-agent-skills`:
 
 ```powershell
 node scripts/sincronizar-skills.mjs sincronizar `
-  --consumidor nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress `
-  --projeto C:/automacao-crm/crm-backend-e2e-cypress `
+  --consumidor grupo/subgrupo/projeto-automation `
+  --projeto C:/caminho/para/projeto-automation `
   --versao local `
   --commit local
 ```
@@ -38,8 +38,7 @@ flowchart TD
 
 O uso da pasta temporária evita deixar uma instalação pela metade quando uma cópia falha.
 Quando uma skill declara materiais de desenvolvimento em `distribution.exclude`, eles permanecem
-no repositório central e não são criados em `.agents/skills`. A `qa-api` atual não possui essa
-exclusão.
+no repositório central e não são criados em `.agents/skills`.
 
 A troca das skills definitivas ocorre uma a uma e não possui rollback transacional. Se o processo
 for interrompido durante essa fase, execute `sincronizar` novamente e depois rode `verificar`.
@@ -53,8 +52,8 @@ Exemplo:
 
 ```text
 .agents/skills/
-├── graphify/        # gerenciada
-├── qa-api/          # gerenciada
+├── skill-a/         # gerenciada pelo catálogo
+├── skill-b/         # gerenciada pelo catálogo
 └── minha-local/     # não aparece no lock; preservada
 ```
 
@@ -66,14 +65,14 @@ Exemplo:
 
 ```powershell
 node scripts/sincronizar-skills.mjs verificar `
-  --consumidor nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress `
-  --projeto C:/automacao-crm/crm-backend-e2e-cypress
+  --consumidor grupo/subgrupo/projeto-automation `
+  --projeto C:/caminho/para/projeto-automation
 ```
 
 Saída esperada:
 
 ```text
-Sincronização válida: graphify, qa-api, qa-api-fuzz.
+Sincronização válida: skill-a, skill-b.
 ```
 
 Esse comando compara cadastro, lock, nomes instalados, quantidade de arquivos e hashes.

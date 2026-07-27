@@ -1,5 +1,10 @@
 # Glossário
 
+Os termos desta página valem para a plataforma inteira. Cada skill pode ter vocabulário próprio —
+o da `qa-api`, por exemplo, está em [Glossário da QA API](skills/qa-api/glossario.md).
+
+## Catálogo e skills
+
 | Termo | Definição neste projeto |
 | --- | --- |
 | Catálogo | `catalog.json`, que lista skills, paths e dependências. |
@@ -11,49 +16,52 @@
 | Reference | Instrução detalhada que a IA lê somente quando o fluxo correspondente precisa dela. |
 | Asset | Arquivo reutilizável na saída, como template, schema ou catálogo. |
 | Eval | Execução controlada de uma IA com prompt, skill e fixture, comparada com um gabarito externo. |
-| Projeção distribuída | Parte da fonte que permanece depois de aplicar `distribution.exclude`. |
-| `agents/openai.yaml` | Metadados de apresentação e prompt inicial; não substitui `SKILL.md`. |
 | Frontmatter | Cabeçalho YAML entre `---` no início de `SKILL.md`. |
+| `agents/openai.yaml` | Metadados de apresentação e prompt inicial; não substitui `SKILL.md`. |
 | Runtime | Arquivos e dependências necessários durante o uso da skill no consumidor. |
+| Projeção distribuída | Parte da fonte que permanece depois de aplicar `distribution.exclude`. |
+| Profile | Configuração rastreável de uma execução, normalmente específica do produto. |
+
+## Validação e distribuição
+
+| Termo | Definição neste projeto |
+| --- | --- |
 | Gate | Verificação obrigatória que precisa passar antes de continuar ou declarar sucesso. |
-| Inventário QA API | Lista de método, rota, handler e evidência dos endpoints do escopo. |
-| Categoria de teste | Área do catálogo aplicada a um endpoint, como fluxo principal, validação, segurança ou paginação. |
-| Situação de cobertura | `coberta`, `não se aplica`, `bloqueada` ou `pendente` para uma combinação de endpoint e categoria. |
-| Oráculo | Regra usada pelo teste para decidir se o comportamento observado está correto. |
-| Handler compartilhado | Controller abstrato do backend do qual vários recursos herdam os mesmos endpoints. |
-| Campeão | Recurso que prova um handler compartilhado em profundidade completa, para os demais herdarem essa prova. |
-| Registro de handlers | `.agents/config/qa-api/handlers.json`, que declara o campeão de cada handler compartilhado. |
-| Profundidade | Quanto cada recurso cobra por campo: `completa` no campeão, `contrato` em quem herda a prova dele. |
-| Data-driven | Teste escrito uma vez e executado N vezes sobre uma tabela de dados (`forEach` sobre array literal). |
-| Tag dinâmica | Linha de tag com `${...}` dentro de um loop data-driven, resolvida caso a caso pelo tooling. |
-| Lista literal | Array escrito no próprio spec, sem import ou expressão — a única forma que o resolvedor aceita. |
-| Cleanup | Remoção da massa criada ou restauração do estado alterado pelo teste. |
-| Contrato normativo | Fonte aprovada que define o comportamento esperado, como OpenAPI ou requisito formal. |
+| Conformidade | Verificação de que uma skill segue o padrão do projeto, identificada por regras `SKILL-0xx`. |
 | Sincronizador | Script que valida, resolve, copia, gera lock e calcula impacto. |
 | Publicador | Script que usa Git e API do GitLab para criar branch e MR. |
 | Lock | Recibo `.agents/skills.lock.json` da instalação. |
 | Hash | SHA-256 de paths e conteúdos usado para integridade. |
+| Cálculo de impacto | Processo que liga arquivos alterados a skills e consumidores. |
+| Idempotência | Repetir a execução sem criar branch/MR duplicado. |
+| Artifact | Arquivo produzido por job e disponibilizado pelo GitLab. |
+| CRLF/LF | Formatos de quebra de linha de Windows e Linux. |
+
+## Release e acesso
+
+| Termo | Definição neste projeto |
+| --- | --- |
 | Release | Estado imutável identificado por uma tag SemVer. |
 | SemVer | Esquema `MAJOR.MINOR.PATCH`. |
+| `defaultBranch` | Branch base da sincronização e destino do MR daquele consumidor. |
 | Service account | Identidade técnica não humana usada pela pipeline. |
 | Token | Credencial secreta da service account. |
 | Protected variable | Variável disponível somente em refs protegidas. |
 | Protected tag | Tag cuja criação é limitada por regra do GitLab. |
-| `defaultBranch` | Branch base da sincronização e destino do MR daquele consumidor. |
-| Cálculo de impacto | Processo que liga arquivos alterados a skills e consumidores. |
-| Artifact | Arquivo produzido por job e disponibilizado pelo GitLab. |
-| Idempotência | Repetir a execução sem criar branch/MR duplicado. |
-| Profile | Configuração rastreável de uma execução, normalmente específica do produto. |
-| Graphify | Ferramenta usada pelas skills para mapear estrutura do backend. |
+
+## Ferramentas externas
+
+| Termo | Definição neste projeto |
+| --- | --- |
+| Graphify | Ferramenta usada por algumas skills para mapear a estrutura de um backend. |
 | GitLab Duo | IA corporativa do GitLab que usa as skills presentes no consumidor. |
-| CRLF/LF | Formatos de quebra de linha de Windows e Linux. |
 
 ## Nomes parecidos
 
 ### Skill versus script
 
 A skill orienta a IA. Um script executa uma operação determinística. O sincronizador não é uma
-skill; `qa-api` não é a pipeline.
+skill, e uma skill não é a pipeline.
 
 ### Configuração versus skill especializada
 

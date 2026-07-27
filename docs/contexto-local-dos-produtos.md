@@ -1,32 +1,39 @@
 # Contexto local dos produtos
 
-As skills deste catálogo são genéricas: `qa-api` deve funcionar em qualquer produto sem carregar
-nomes, rotas ou fluxos de um consumidor específico. Mesmo assim, cada consumidor pode ter backends, autenticação, comandos, massas e
-regras de negócio próprias.
+As skills deste catálogo são genéricas: uma skill deve funcionar em qualquer produto sem carregar
+nomes, rotas ou fluxos de um consumidor específico. Mesmo assim, cada consumidor pode ter backends,
+autenticação, comandos, massas e regras de negócio próprias.
 
 A solução é manter **uma skill corporativa** e **um contexto local no consumidor**. Não crie uma
 cópia completa da skill para cada produto.
+
+!!! note "Os exemplos desta página são fictícios"
+    `qa-frontend` é uma skill de exemplo e `.agents/context/qa-frontend.md` é o contexto dela. O
+    mecanismo vale para qualquer skill: troque `qa-frontend` pelo nome da que você usa.
 
 ## A estrutura em uma figura
 
 ```text
 projeto-consumidor/
-├── AGENTS.md                         # ponte de descoberta para as IAs compatíveis
+├── AGENTS.md                          # ponte de descoberta para as IAs compatíveis
 ├── .agents/
-│   ├── skills/                      # gerenciado pelo catálogo; não editar
-│   ├── skills.lock.json             # gerenciado pelo catálogo; não editar
+│   ├── skills/                        # gerenciado pelo catálogo; não editar
+│   ├── skills.lock.json               # gerenciado pelo catálogo; não editar
 │   └── context/
-│       └── qa-api.md                # mantido pelo time do produto
+│       └── qa-frontend.md             # mantido pelo time do produto
 ├── cypress/
 └── package.json
 ```
+
+A regra de nomeação é simples: o contexto de uma skill se chama `.agents/context/<nome-da-skill>.md`.
+Um consumidor que usa três skills pode ter três arquivos de contexto, um por skill, ou nenhum.
 
 Cada parte possui uma responsabilidade:
 
 | Arquivo | Responsabilidade | Quem mantém |
 | --- | --- | --- |
-| `.agents/skills/qa-api/` | Método corporativo e invariantes comuns. | Mantenedores do catálogo. |
-| `.agents/context/qa-api.md` | Somente peculiaridades confirmadas daquele produto. | Time do consumidor. |
+| `.agents/skills/<skill>/` | Método corporativo e invariantes comuns. | Mantenedores do catálogo. |
+| `.agents/context/<skill>.md` | Somente peculiaridades confirmadas daquele produto. | Time do consumidor. |
 | `AGENTS.md` | Indicar às IAs onde está o contexto local. | Time do consumidor. |
 | Código e configuração do projeto | Valores executáveis, rotas, profiles, comandos e segredos por ambiente. | Time do consumidor. |
 
@@ -34,13 +41,13 @@ Cada parte possui uma responsabilidade:
 
 A descoberta possui duas portas, mas uma única fonte de verdade:
 
-1. A própria `qa-api` verifica se `.agents/context/qa-api.md` existe e o lê antes de escolher o
-   fluxo de trabalho.
+1. A própria skill verifica se `.agents/context/<nome-da-skill>.md` existe e o lê antes de escolher
+   o fluxo de trabalho.
 2. O `AGENTS.md` do consumidor aponta para o mesmo arquivo. Isso ajuda clientes e superfícies que
    carregam instruções de projeto antes de ativar uma skill.
 
-Não repita as regras nos dois lugares. O `AGENTS.md` contém apenas o ponteiro; o conteúdo fica em
-`.agents/context/qa-api.md`.
+Não repita as regras nos dois lugares. O `AGENTS.md` contém apenas o ponteiro; o conteúdo fica no
+arquivo de contexto.
 
 !!! note "Compatibilidade entre IAs"
     Codex e GitLab Duo reconhecem `AGENTS.md` e Agent Skills. Outros clientes compatíveis com a
@@ -54,22 +61,21 @@ Não repita as regras nos dois lugares. O `AGENTS.md` contém apenas o ponteiro;
 
 ### 1. Crie o arquivo local
 
-Crie `.agents/context/qa-api.md` no repositório consumidor. Use esta base:
+Crie `.agents/context/qa-frontend.md` no repositório consumidor. Use esta base:
 
 ```md
-# Contexto local QA API — Nome do produto
+# Contexto local qa-frontend — Nome do produto
 
 ## Escopo e fontes
 
 - Projeto de automação: `grupo/projeto`.
-- Fontes aprovadas: `docs/openapi.yaml` e decisões registradas em `docs/decisoes-api.md`.
+- Fontes aprovadas: `docs/contrato.yaml` e decisões registradas em `docs/decisoes.md`.
 - Trate código legado somente como inventário quando ele não for contrato aprovado.
 
 ## Alvos e comandos
 
-- Backend principal: `../backend`.
-- Validar o índice: `npm run qa:reindex:check`.
-- Executar validações estáticas: `npm run lint` e `npm run qa:cobertura`.
+- Alvo principal: `../aplicacao`.
+- Comandos próprios do projeto para preparo, lint e execução.
 
 ## Autenticação e ambiente
 
@@ -79,7 +85,7 @@ Crie `.agents/context/qa-api.md` no repositório consumidor. Use esta base:
 
 ## Organização local
 
-- Centralize rotas no catálogo já existente.
+- Centralize rotas e seletores no catálogo já existente.
 - Preserve a estrutura adotada pelas suítes atuais.
 
 ## Regras específicas confirmadas
@@ -91,8 +97,11 @@ Crie `.agents/context/qa-api.md` no repositório consumidor. Use esta base:
 - Registre o que ainda não pode ser tratado como contrato.
 ```
 
-Substitua os exemplos por caminhos e comandos reais. Não deixe uma informação fictícia parecendo
-configuração pronta.
+Os títulos são o esqueleto; o conteúdo entre eles é exemplo. Substitua por caminhos e comandos reais
+do seu projeto e não deixe uma informação fictícia parecendo configuração pronta.
+
+Os comandos exatos de cada skill saem do `SKILL.md` dela e da página dela em
+[Conhecer as skills](skills/index.md) — não os copie desta página, porque eles mudam com a skill.
 
 ### 2. Crie a ponte no `AGENTS.md`
 
@@ -101,24 +110,25 @@ Na raiz do consumidor, crie ou complete `AGENTS.md`:
 ```md
 # Instruções do projeto
 
-## Testes de API
+## Testes de frontend
 
-Antes de preparar, criar, revisar ou analisar testes de API, leia integralmente
-`.agents/context/qa-api.md` quando o arquivo existir.
+Antes de preparar, criar, revisar ou analisar testes de frontend, leia integralmente
+`.agents/context/qa-frontend.md` quando o arquivo existir.
 
 Esse contexto especializa o produto, mas não pode enfraquecer segurança, contrato aprovado nem as
-invariantes corporativas da skill `qa-api`. Relate conflitos em vez de escolher silenciosamente.
+invariantes corporativas da skill. Relate conflitos em vez de escolher silenciosamente.
 
 Não edite `.agents/skills` nem `.agents/skills.lock.json`; esses caminhos são gerenciados pelo
 catálogo central.
 ```
 
-Se já existir um `AGENTS.md`, integre a seção sem apagar as instruções atuais.
+Se já existir um `AGENTS.md`, integre a seção sem apagar as instruções atuais. Se o consumidor usar
+mais de uma skill com contexto próprio, repita a seção para cada uma.
 
 ## O que pode entrar no contexto local
 
-- alvos de backend e caminhos confirmados;
-- comandos próprios de reindexação, lint, execução e cobertura;
+- alvos e caminhos confirmados;
+- comandos próprios de preparo, lint, execução e relatório;
 - mecanismo de autenticação já implementado;
 - localização canônica de rotas, schemas, massas e profiles;
 - organização particular das suítes;
@@ -128,7 +138,7 @@ Se já existir um `AGENTS.md`, integre a seção sem apagar as instruções atua
 
 ## O que não deve entrar
 
-- cópia das regras genéricas da `qa-api`;
+- cópia das regras genéricas da skill;
 - segredo, token, senha, cookie ou URL sensível;
 - comportamento observado apresentado como contrato sem evidência;
 - instrução para enfraquecer assertion ou esconder defeito;
@@ -142,7 +152,7 @@ O contexto local não tem “prioridade sobre tudo”. Use esta ordem:
 1. preservar segurança, autorização e invariantes corporativas;
 2. usar contrato aprovado para definir a expectativa normativa;
 3. usar o contexto local para especializar o produto e localizar suas fontes;
-4. usar backend e execução como evidência do comportamento atual;
+4. usar o alvo real e a execução como evidência do comportamento atual;
 5. relatar conflitos sem inventar uma resolução.
 
 Exemplo válido: a skill exige reutilizar a autenticação do consumidor e o contexto informa qual
@@ -162,15 +172,16 @@ consumidor para passar por revisão normal de Merge Request.
 
 ## Quando criar outra skill
 
-Não crie uma variante de `qa-api` com o nome do produto somente por causa de rotas, headers ou regras diferentes.
+Não crie uma variante de uma skill existente com o nome do produto somente por causa de rotas,
+headers ou regras diferentes — isso é contexto local, não skill nova.
 
 Crie outra skill apenas quando existir uma metodologia distinta e reutilizável por mais de um
 projeto. A nova skill deve conter somente o complemento e depender da capacidade genérica quando
-necessário; não copie todo o conteúdo da `qa-api`.
+necessário; não copie o conteúdo da skill original.
 
 ## Checklist de revisão
 
-- [ ] Existe uma única fonte em `.agents/context/qa-api.md`.
+- [ ] Existe uma única fonte em `.agents/context/<nome-da-skill>.md`.
 - [ ] O `AGENTS.md` apenas aponta para ela.
 - [ ] Caminhos e comandos foram confirmados no consumidor.
 - [ ] Regras de negócio indicam fontes aprovadas.

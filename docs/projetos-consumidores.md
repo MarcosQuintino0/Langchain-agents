@@ -6,28 +6,30 @@ o MR**.
 !!! warning "Nome no plural"
     O sincronizador lê `consumers.json`. Um arquivo chamado `consumer.json` não é usado.
 
-## Cadastro atual
+!!! note "Os exemplos desta página são fictícios"
+    `skill-a`, `skill-b` e `skill-c` ilustram o mecanismo — `skill-b` depende de `skill-a`, e
+    `skill-c` depende de `skill-b`. Para ver os consumidores reais, abra o `consumers.json` na raiz
+    do repositório.
+
+## Formato
 
 ```json
 {
   "schemaVersion": 1,
   "consumers": [
     {
-      "projectPath": "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
+      "projectPath": "grupo/projeto-api-automation",
       "defaultBranch": "develop",
-      "skills": ["qa-api", "qa-api-fuzz"]
+      "skills": ["skill-b", "skill-c"]
     },
     {
-      "projectPath": "qualidade/automacao-cypress-crm-backend",
-      "defaultBranch": "master",
-      "skills": ["qa-api"]
+      "projectPath": "grupo/portal-frontend-automation",
+      "defaultBranch": "main",
+      "skills": ["skill-b"]
     }
   ]
 }
 ```
-
-O primeiro consumidor recebe também fuzzing. O segundo declara somente `qa-api`; a dependência
-`graphify` é resolvida automaticamente e `qa-api-fuzz` não é instalada.
 
 | Campo | Significado |
 | --- | --- |
@@ -35,35 +37,26 @@ O primeiro consumidor recebe também fuzzing. O segundo declara somente `qa-api`
 | `defaultBranch` | Base da branch automática e destino do MR. |
 | `skills` | Skills usadas diretamente pelo projeto. Dependências são automáticas. |
 
-Não cadastre o mesmo `projectPath` duas vezes. O validador atual confirma os campos e as skills,
-mas ainda não rejeita essa duplicação; ela precisa ser observada na revisão do JSON.
+Os dois projetos acima declaram `skill-b`, e ambos recebem `skill-a` junto, porque a dependência é
+resolvida sozinha. Só o primeiro recebe `skill-c`.
+
+Não cadastre o mesmo `projectPath` duas vezes. A validação confirma os campos e as skills, mas não
+rejeita essa duplicação; ela precisa ser observada na revisão do JSON.
 
 !!! note "`defaultBranch` é por consumidor"
-    Não presuma que todos usam `develop`. Um projeto com GitFlow pode usar `develop`; outro com
+    Não presuma que todos usam a mesma. Um projeto com GitFlow pode usar `develop`; outro com
     trunk-based development pode usar `master` ou `main`.
 
-## Exemplo API e frontend
+## Quem recebe MR quando algo muda
 
-```json
-{
-  "schemaVersion": 1,
-  "consumers": [
-    {
-      "projectPath": "grupo/crm-api-automation",
-      "defaultBranch": "develop",
-      "skills": ["qa-api", "qa-api-fuzz"]
-    },
-    {
-      "projectPath": "grupo/portal-frontend-automation",
-      "defaultBranch": "main",
-      "skills": ["qa-frontend"]
-    }
-  ]
-}
-```
+| O que mudou | Consumidores selecionados |
+| --- | --- |
+| `skill-c` | Só quem declara `skill-c` |
+| `skill-a` | Todos, porque `skill-b` e `skill-c` dependem dela |
+| O cadastro de um consumidor | Só esse consumidor |
 
-Se apenas `qa-frontend` mudar, o CRM não recebe MR. Se `graphify` mudar, somente consumidores cuja
-cadeia depende de `graphify` são selecionados.
+Um consumidor que não depende da skill alterada não recebe MR nenhum. É isso que evita abrir
+atualização em toda a organização por causa de uma mudança que não a afeta.
 
 ## Como cadastrar um novo consumidor
 
@@ -95,10 +88,10 @@ gitGraph
    commit id: "novos testes"
    checkout develop
    merge feature/testes-api
-   branch automation/qa-skills-v1.3.0
+   branch automation/qa-skills-vX.Y.Z
    commit id: "skills"
    checkout develop
-   merge automation/qa-skills-v1.3.0
+   merge automation/qa-skills-vX.Y.Z
 ```
 
 ### Projeto trunk-based

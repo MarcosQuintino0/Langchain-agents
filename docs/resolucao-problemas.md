@@ -28,13 +28,43 @@ Execute:
 npm run validar
 ```
 
+As mensagens abaixo são as que o comando imprime; procure pelo texto exato do seu log.
+
 | Mensagem | Causa provável |
 | --- | --- |
-| Skill não encontrada | Nome usado em dependência ou consumidor não existe. |
-| Dependência circular | Duas ou mais skills apontam umas para as outras. |
-| `SKILL.md` ausente | Diretório incompleto. |
-| Path inseguro | `../`, path absoluto fora da raiz ou link simbólico. |
-| Consumidor sem projeto/branch | `projectPath` ou `defaultBranch` não foi preenchido. |
+| `Skill não encontrada no catálogo: <nome>` | Nome usado em dependência ou consumidor não existe. |
+| `Ciclo de dependências detectado em <nome>` | Duas ou mais skills apontam umas para as outras. |
+| `Frontmatter ausente ou inválido: <arquivo>` | O `SKILL.md` não começa com o cabeçalho entre `---`. |
+| `Diretório da skill não encontrado: <path>` | O `path` do catálogo aponta para uma pasta que não existe. |
+| `<algo> aponta para fora do diretório permitido` | `../`, path absoluto fora da raiz ou link simbólico. |
+| `Consumidor deve declarar projectPath e defaultBranch` | Campo não preenchido em `consumers.json`. |
+
+## Uma skill reprovou na conformidade
+
+Execute só a sua skill para ver o achado com a linha e a correção:
+
+```powershell
+npm run validar:skills -- minha-skill
+```
+
+O relatório traz o identificador da regra, o arquivo e a linha, o que foi encontrado e o que fazer.
+As causas mais comuns:
+
+| Regra | O que costuma ser |
+| --- | --- |
+| `SKILL-001` | `description` escrita em bloco YAML (`>` ou `|`) em vez de uma linha só. |
+| `SKILL-002` | A pasta, o `catalog.json` e o frontmatter não usam o mesmo nome. |
+| `SKILL-003` | Um link markdown aponta para arquivo renomeado — o relatório sugere o mais parecido. |
+| `SKILL-004` | Um comando `node` cita script que não existe **ou** que foi excluído da distribuição. |
+| `SKILL-005` | JSON ou YAML da skill com vírgula sobrando ou aspas não fechadas. |
+| `SKILL-014` / `SKILL-016` | Falta o manual em `docs/skills/<nome>/`, o registro no `nav` ou o card no catálogo visual. |
+
+Quando `SKILL-003` ou `SKILL-004` dizem **"fora da distribuição"**, o arquivo existe aqui e foi
+removido do pacote por `distribution.exclude`. A mensagem nomeia o padrão exato que o excluiu.
+Script citado como comando é runtime e não pode ser excluído.
+
+A lista completa das regras está em
+[Adicionar uma nova skill](adicionar-nova-skill.md#o-que-a-validacao-verifica).
 
 ## MkDocs falha em modo estrito
 
@@ -45,11 +75,9 @@ npm run docs:build
 
 Verifique:
 
-- página no `nav` não existe;
+- página declarada no `nav` não existe;
 - Markdown existe mas não entrou no `nav`;
 - link relativo aponta para nome errado;
-- página nova não foi adicionada ao `nav` da raiz;
-- include de uma skill legada não encontra seu `mkdocs.yml`;
 - bloco Mermaid tem sintaxe inválida;
 - indentação de admonition ou tabs está incorreta.
 
@@ -155,7 +183,11 @@ repositório e código do publicador.
 ```mermaid
 flowchart TD
     F[Falha] --> LOCAL{É validação local?}
-    LOCAL -- Sim --> TEST[npm validar/test ou mkdocs]
+    LOCAL -- Sim --> Q1{Qual comando falhou?}
+    Q1 -- validar --> CAT[Catálogo, nomes e dependências]
+    Q1 -- validar:skills --> CONF[Conformidade da skill]
+    Q1 -- test --> SUITE[Suíte de testes]
+    Q1 -- docs:build --> NAV[Nav, links e sintaxe]
     LOCAL -- Não --> TAG{Job apareceu?}
     TAG -- Não --> RULES[Tag, SemVer e flag]
     TAG -- Sim --> AUTH{Falhou autenticação?}

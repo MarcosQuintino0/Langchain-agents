@@ -3,6 +3,10 @@
 Esta é a página de consulta rápida para tarefas do dia a dia. Cada procedimento indica o que pode
 mudar, quais validações rodar e qual resultado esperar.
 
+!!! note "Os exemplos desta página são fictícios"
+    `skill-a` e `skill-b` ilustram o mecanismo sem depender de como o catálogo está hoje — leia
+    `skill-b` como "uma skill que depende de `skill-a`". Para as skills reais, veja o `catalog.json`.
+
 ## Antes de qualquer alteração
 
 ```powershell
@@ -17,15 +21,14 @@ misturar mudanças locais antigas.
 
 ## Atualizar uma skill existente
 
-Exemplo: melhorar uma regra genérica de `qa-api`.
-
-1. Altere somente `skills/qa-api/...`.
+1. Altere somente `skills/<nome-da-skill>/...`.
 2. Revise se a mudança também exige atualizar as referências operacionais ou o manual humano em
-   `docs/skills/<nome>/`.
+   `docs/skills/<nome-da-skill>/`.
 3. Rode:
 
 ```powershell
 npm run validar
+npm run validar:skills
 npm test
 npm run docs:build
 ```
@@ -36,8 +39,8 @@ npm run docs:build
 7. Revise os MRs abertos pelo bot.
 
 !!! example "Impacto esperado"
-    Alterar `qa-api` seleciona consumidores de `qa-api` e também de `qa-api-fuzz`, porque fuzzing
-    depende de `qa-api`.
+    Alterar `skill-a` seleciona os consumidores que a declaram **e** os que declaram `skill-b`,
+    porque `skill-b` depende dela. O impacto sobe pela cadeia de dependências, nunca desce.
 
 ## Corrigir apenas documentação da plataforma
 
@@ -48,20 +51,20 @@ Normalmente essa mudança não abre MR nos consumidores.
 npm run docs:build
 ```
 
-Se uma instrução operacional da skill mudar, como `skills/qa-api/references/criar-testes.md`, a skill é
-considerada impactada e os consumidores recebem atualização.
+A distinção que importa: documentação **da plataforma** fica em `docs/` e não viaja. Instrução
+operacional **da skill** fica dentro de `skills/<nome-da-skill>/`, viaja no pacote, e alterá-la
+torna a skill impactada — os consumidores recebem atualização.
 
 ## Adicionar uma skill
 
 Use o guia completo [Adicionar uma nova skill](adicionar-nova-skill.md). Ele separa claramente:
 
-- o que é obrigatório para o código validar;
-- o que é o padrão recomendado do projeto;
+- o que é obrigatório e o que é recomendado;
 - quando alterar `catalog.json` e `consumers.json`;
 - como documentar, testar e excluir materiais que não devem chegar ao consumidor.
 
-Não copie `qa-api` para trocar nomes. Comece por um `SKILL.md` pequeno e acrescente somente os
-recursos que a nova capacidade realmente precisa.
+Não copie uma skill existente para trocar nomes. Comece por um `SKILL.md` pequeno e acrescente
+somente os recursos que a nova capacidade realmente precisa.
 
 ## Alterar dependências
 
@@ -81,28 +84,27 @@ Adicione uma entrada a `consumers.json`:
 
 ```json
 {
-  "projectPath": "grupo/projeto-api-automation",
+  "projectPath": "grupo/projeto-automation",
   "defaultBranch": "develop",
-  "skills": ["qa-api"]
+  "skills": ["skill-b"]
 }
 ```
 
 Fora do código, um Owner/Maintainer deve:
 
 1. adicionar `@qa-skills-bot` como `Developer` no consumidor;
-2. confirmar que `develop` existe;
-3. proteger `develop` e exigir MR;
+2. confirmar que a branch de destino existe;
+3. protegê-la e exigir MR;
 4. confirmar que a service account pertence a um grupo capaz de acessar o projeto.
 
-O sincronizador inclui `graphify` automaticamente.
+Declare somente as skills usadas diretamente: o sincronizador inclui as dependências
+automaticamente.
 
 ## Mudar skills de um consumidor
 
-Exemplo: habilitar fuzzing:
-
 ```diff
-- "skills": ["qa-api"]
-+ "skills": ["qa-api", "qa-api-fuzz"]
+- "skills": ["skill-b"]
++ "skills": ["skill-b", "skill-c"]
 ```
 
 O cálculo compara o cadastro anterior e o atual. Somente esse consumidor será selecionado pela
@@ -124,11 +126,14 @@ Use quando estiver desenvolvendo ou investigando sem publicar tag:
 
 ```powershell
 node scripts/sincronizar-skills.mjs sincronizar `
-  --consumidor nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress `
-  --projeto C:/automacao-crm/crm-backend-e2e-cypress `
+  --consumidor grupo/subgrupo/projeto-automation `
+  --projeto C:/caminho/para/projeto-automation `
   --versao local `
   --commit local
 ```
+
+O `--consumidor` é o `projectPath` exato como está no `consumers.json`; o `--projeto` é onde o
+repositório está clonado na sua máquina.
 
 Detalhes e cuidados estão em [Sincronização manual](sincronizacao-manual.md).
 
@@ -151,6 +156,7 @@ Detalhes e cuidados estão em [Sincronização manual](sincronizacao-manual.md).
 - [ ] Nenhuma cópia gerada foi editada como fonte.
 - [ ] JSON está válido.
 - [ ] `npm run validar` passou.
+- [ ] `npm run validar:skills` passou.
 - [ ] `npm test` passou.
 - [ ] `mkdocs build --strict` passou.
 - [ ] O impacto esperado está claro na descrição do MR.

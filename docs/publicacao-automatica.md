@@ -83,7 +83,7 @@ do token, então o menor escopo é o projeto `qa-agent-skills`.
 ```mermaid
 flowchart LR
     TOKEN[Token no projeto central] --> PIPE[Pipeline de release]
-    PIPE --> CRM[CRM autorizado]
+    PIPE --> OK[Consumidores autorizados]
     PIPE -. sem variável .-> OTHER[Outros projetos do grupo]
 ```
 
@@ -100,7 +100,7 @@ sequenceDiagram
     participant ART as plano-impacto.json
     participant PUB as publicar-atualizacoes
     participant BOT as QA Skills Bot
-    participant CRM as Consumidor
+    participant CONS as Consumidor
 
     QA->>MR: revisa versão, skills e código
     MR->>MASTER: merge aprovado
@@ -111,10 +111,10 @@ sequenceDiagram
     IMP->>ART: skills + consumidores impactados
     ART->>PUB: artifact do job anterior
     PUB->>BOT: token protegido
-    BOT->>CRM: clone da defaultBranch
-    BOT->>CRM: branch automation/qa-skills-vX.Y.Z
-    BOT->>CRM: commit somente de .agents/skills e lock
-    BOT->>CRM: abre MR
+    BOT->>CONS: clone da defaultBranch
+    BOT->>CONS: branch automation/qa-skills-vX.Y.Z
+    BOT->>CONS: commit somente de .agents/skills e lock
+    BOT->>CONS: abre MR
 ```
 
 ## Resultado esperado do job
@@ -125,7 +125,7 @@ sequenceDiagram
   "versao": "v1.3.0",
   "publicacoes": [
     {
-      "projeto": "nexdom/.../crm-backend-e2e-cypress",
+      "projeto": "grupo/projeto-automation",
       "situacao": "mr-criado",
       "branch": "automation/qa-skills-v1.3.0",
       "mergeRequest": "https://gitlab.com/.../merge_requests/2"

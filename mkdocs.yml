@@ -65,6 +65,7 @@ nav:
           - Cobertura e validação: skills/qa-api/cobertura.md
           - Handlers compartilhados: skills/qa-api/handlers-compartilhados.md
           - Problemas comuns: skills/qa-api/problemas-comuns.md
+          - Glossário da QA API: skills/qa-api/glossario.md
       - QA API Fuzz:
           - Comece aqui: skills/qa-api-fuzz/index.md
           - Como usar com segurança: skills/qa-api-fuzz/como-usar.md

@@ -23,7 +23,7 @@ flowchart LR
 
 | Job | Quando | Função |
 | --- | --- | --- |
-| `validar` | MR, branch padrão e tag | Valida catálogo, dependências e executa os testes Node. |
+| `validar` | MR, branch padrão e tag | Valida o catálogo, confere a conformidade das skills e executa os testes Node. |
 | `calcular-impacto` | MR, branch padrão e tag | Compara a última tag com o commit atual e gera um plano auditável. |
 | `criar-release` | branch padrão, manual | Valida a versão e cria a tag no commit aprovado. |
 | `publicar-atualizacoes` | Tag + flag `true` | Abre branches e MRs nos consumidores selecionados. |
@@ -39,7 +39,7 @@ uma imagem Python à pipeline de distribuição das skills.
 O job lista arquivos alterados entre a tag anterior e a atual.
 
 ```text
-v1.2.1..v1.3.0
+vX.Y.Z..vX.Y.W
 ```
 
 Depois aplica regras:
@@ -51,10 +51,9 @@ Depois aplica regras:
 5. arquivo coberto por `distribution.exclude` executa a CI central, mas não marca consumidores;
 6. alteração em consumidor seleciona somente os cadastros modificados.
 
-Exemplo: modificar `skills/qa-api/references/catalogo-de-testes.md` impacta `qa-api` e
-`qa-api-fuzz`, pois a referência faz parte da distribuição e `qa-api-fuzz` depende de `qa-api`.
-Arquivos cobertos por `distribution.exclude` continuam disponíveis para outras skills que adotem
-essa configuração, embora a `qa-api` atual não possua evals internos excluídos.
+Exemplo: modificar `skills/skill-a/references/procedimento.md` impacta `skill-a` e também
+`skill-b`, pois a referência faz parte da distribuição e `skill-b` depende de `skill-a`. Já um
+arquivo coberto por `distribution.exclude` roda a CI central sem marcar consumidor nenhum.
 
 ## Impacto de consumidor
 
@@ -71,21 +70,21 @@ o projeto já deixou de ser gerenciado.
 
 ```json
 {
-  "de": "v1.2.1",
-  "ate": "v1.3.0",
+  "de": "v1.4.0",
+  "ate": "v1.5.0",
   "arquivosAlterados": [
-    "skills/qa-api/SKILL.md"
+    "skills/skill-a/SKILL.md"
   ],
   "afetaTodas": false,
-  "skillsAlteradas": ["qa-api"],
-  "skillsImpactadas": ["qa-api", "qa-api-fuzz"],
+  "skillsAlteradas": ["skill-a"],
+  "skillsImpactadas": ["skill-a", "skill-b"],
   "consumidoresImpactados": [],
   "consumidoresSelecionados": [
     {
-      "projectPath": "nexdom/.../crm-backend-e2e-cypress",
+      "projectPath": "grupo/projeto-automation",
       "defaultBranch": "develop",
-      "skills": ["qa-api", "qa-api-fuzz"],
-      "skillsRelacionadas": ["qa-api", "qa-api-fuzz"],
+      "skills": ["skill-b"],
+      "skillsRelacionadas": ["skill-a", "skill-b"],
       "motivos": ["skill-impactada"]
     }
   ]
@@ -119,13 +118,13 @@ flowchart TD
 Primeiro gere um plano:
 
 ```powershell
-npm run calcular-impacto -- --de v1.2.1 --ate HEAD
+npm run calcular-impacto -- --de v1.4.0 --ate HEAD
 ```
 
 Depois simule:
 
 ```powershell
-npm run simular-publicacao -- --versao v1.3.0 --commit local
+npm run simular-publicacao -- --versao v1.5.0 --commit local
 ```
 
 A simulação mostra projeto, branch, destino e skills, mas não clona nem chama GitLab.
@@ -136,12 +135,12 @@ O cálculo apresenta um resumo humano antes da publicação:
 
 ```text
 === Impacto da release ===
-Comparação: v1.2.1 -> v1.3.0
-Skills modificadas diretamente: qa-api
-Skills impactadas: qa-api, qa-api-fuzz
+Comparação: v1.4.0 -> v1.5.0
+Skills modificadas diretamente: skill-a
+Skills impactadas: skill-a, skill-b
 Consumidores selecionados: 1
-- nexdom/.../crm-backend-e2e-cypress
-  Skills relacionadas: qa-api, qa-api-fuzz
+- grupo/projeto-automation
+  Skills relacionadas: skill-a, skill-b
   Motivo: skill-impactada
 ```
 
@@ -151,10 +150,13 @@ O JSON completo permanece no artifact para automação e auditoria.
 
 `resultado-publicacao.json` registra para cada projeto:
 
-- `mr-criado`;
-- `mr-existente`;
-- `sem-alteracoes`;
-- recuperação de branch;
-- URL do MR quando disponível.
+| `situacao` | Significado |
+| --- | --- |
+| `mr-criado` | Branch e Merge Request criados nesta execução. |
+| `mr-existente` | Já havia MR para essa tag; nada foi duplicado. |
+| `mr-recuperado` | A branch existia sem MR e o job criou o MR faltante. |
+| `sem-alteracoes` | A sincronização não produziu diferença; nenhum MR foi aberto. |
+
+Cada entrada traz também a branch e a URL do MR, quando disponível.
 
 Use o artifact para auditoria e diagnóstico; não coloque token ou dados sensíveis nele.
