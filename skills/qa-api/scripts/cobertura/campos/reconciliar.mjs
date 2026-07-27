@@ -122,11 +122,13 @@ export function reconciliarCampos({
   handlerCobertoPor,
 } = {}) {
   const errors = [];
+  const warnings = [];
   const linhas = [];
   const provas = indexarProvas(its);
   const schemas = dirSchemas ?? localizarDiretorioDeSchemas(dirRecurso ?? ".");
 
   const add = (code, message, extra = {}) => errors.push({ code, message, ...extra });
+  const warn = (code, message, extra = {}) => warnings.push({ code, message, ...extra });
 
   // QAAPI-031: profundidade reduzida sem dizer onde a completa mora e o mesmo que apagar a
   // exigencia. Com a referencia declarada, a reducao vira rastreavel em vez de invisivel.
@@ -171,14 +173,17 @@ export function reconciliarCampos({
     if (!referencia) {
       // QAAPI-027: escrita precisa declarar a superficie de entrada, senao o denominador
       // de campos vira zero por omissao — a mesma brecha de "nao listei, logo nao cobro".
+      //
+      // Sem a flag isto e AVISO, nunca silencio: um endpoint de escrita sem superficie
+      // declarada some da conta de campos inteira (zero celulas, zero lacunas), e o resumo
+      // zerado ainda apaga o alerta CAMPOS do relatorio. Calar aqui faz o verde do gate
+      // significar "nao havia o que conferir" enquanto se le como "conferido, tudo certo".
       if (ehEscrita(endpoint)) {
         if (!semCorpo) {
-          if (exigir) {
-            add(
-              "QAAPI-027",
-              `${endpoint} recebe corpo (metodo de escrita) e nao declara "schemaEntrada" nem "semCorpo": sem isso os campos nao sao cobrados`,
-            );
-          }
+          (exigir ? add : warn)(
+            "QAAPI-027",
+            `${endpoint} recebe corpo (metodo de escrita) e nao declara "schemaEntrada" nem "semCorpo": sem isso os campos nao sao cobrados${exigir ? "" : " e a dimensao de campo deste endpoint fica vazia. Declare a superficie de entrada ou rode com --exigir-campos para reprovar"}`,
+          );
         } else if (justificativaFraca(semCorpo)) {
           add("QAAPI-027", `justificativa fraca de "semCorpo" em ${endpoint}`);
         }
@@ -280,7 +285,7 @@ export function reconciliarCampos({
     linhas.push({ endpoint, schema: referencia, arquivoSchema: arquivo, celulas });
   }
 
-  return { linhas, errors, resumo: resumir(linhas) };
+  return { linhas, errors, warnings, resumo: resumir(linhas) };
 }
 
 export function resumir(linhas) {

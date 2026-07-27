@@ -14,7 +14,9 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier . --write",
     "format:check": "prettier . --check",
-    "qa:check": "npm run format:check && npm run lint && npm run test:api"
+    "qa:check": "npm run format:check && npm run lint && npm run test:api",
+    "qa:reindex:check": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --check",
+    "qa:reindex": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",

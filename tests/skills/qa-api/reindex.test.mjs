@@ -55,6 +55,11 @@ const args = process.argv.slice(2);
 if (args[0] === "--version") {
   console.log("graphify 0.9.8");
 } else if (args[0] === "extract") {
+  // Captura opcional dos argumentos recebidos: deixa o teste verificar o COMANDO REAL que o
+  // reindex monta, em vez de procurar a flag no texto do fonte.
+  if (process.env.QA_TEST_GRAPHIFY_ARGS_FILE) {
+    fs.writeFileSync(process.env.QA_TEST_GRAPHIFY_ARGS_FILE, JSON.stringify(args), "utf8");
+  }
   const outIndex = args.indexOf("--out");
   if (outIndex === -1 || !args[outIndex + 1]) {
     console.error("fake graphify requires --out");
@@ -352,6 +357,38 @@ test("qa-reindex usa --out isolado e preserva graphify-out preexistente ou rastr
     assert.equal(tracked.status, 0, `${tracked.stdout}\n${tracked.stderr}`);
     assert.equal(await fs.readFile(trackedFile, "utf8"), "material rastreado\n");
     assert.equal(git(fixture.backend, ["status", "--porcelain", "--untracked-files=all"]), "");
+  } finally {
+    await fs.rm(fixture.root, { recursive: true, force: true });
+  }
+});
+
+test("qa-reindex extrai com --code-only e mantém as exclusões como segunda camada", async () => {
+  const fixture = await createFixture();
+  const capturado = path.join(fixture.root, "graphify-args.json");
+  try {
+    const resultado = cli(fixture, ["--backend", "../backend"], {
+      env: { QA_TEST_GRAPHIFY_ARGS_FILE: capturado },
+    });
+    assert.equal(resultado.status, 0, `${resultado.stdout}\n${resultado.stderr}`);
+
+    const args = JSON.parse(await fs.readFile(capturado, "utf8"));
+
+    // Sem --code-only, `extract` faz extracao semantica por LLM: sem chave de API o reindex
+    // morre, e COM chave (o normal num agente) roda extracao paga sobre o backend inteiro,
+    // em silencio. A flag e o que transforma "sem custo de tokens" em garantia.
+    assert.ok(
+      args.includes("--code-only"),
+      `o reindex precisa passar --code-only ao extract. Recebido: ${args.join(" ")}`,
+    );
+
+    // A flag nao substitui as exclusoes: Dockerfile, .gitlab-ci.yml e TODAS_VIEWS
+    // classificam como codigo no Graphify e continuam precisando de exclusao explicita.
+    for (const padrao of ["Dockerfile", ".gitlab-ci.yml", "**/TODAS_VIEWS"]) {
+      assert.ok(args.includes(padrao), `exclusao "${padrao}" sumiu dos argumentos do extract`);
+    }
+
+    // Ordem importa para o CLI: o subcomando e o alvo vem antes das flags.
+    assert.equal(args[args.indexOf("extract") + 1], ".", "o alvo do extract deve seguir o subcomando");
   } finally {
     await fs.rm(fixture.root, { recursive: true, force: true });
   }

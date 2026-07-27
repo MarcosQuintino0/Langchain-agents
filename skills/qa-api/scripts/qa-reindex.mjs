@@ -561,6 +561,11 @@ export function reindex(projectRoot, args) {
   const stateRoot = path.join(root, STATE_DIR);
   const manifest = loadManifest(root);
   const graphifyVersion = assertGraphifyVersion(manifest, root);
+  // Segunda camada de protecao. Nao cobre o mesmo que --code-only: Dockerfile,
+  // .gitlab-ci.yml e TODAS_VIEWS classificam como CODIGO no Graphify, entao a flag nao os
+  // remove e a exclusao explicita continua necessaria. Os formatos de documento aqui sao
+  // redundantes com --code-only de proposito: lista de glob erra por digitacao em silencio
+  // (o Graphify aceita flag e padrao desconhecidos sem reclamar), a flag afirmativa nao.
   const exclusions = [
     "**/*.md", "**/*.txt", "**/*.pdf", "**/*.docx", "**/*.xlsx", "**/*.gdoc", "**/*.gsheet", "**/*.gslides",
     ".gitlab-ci.yml", "README.md", ".gitlab/merge_request_templates/*.md", "Dockerfile", "**/TODAS_VIEWS",
@@ -568,10 +573,16 @@ export function reindex(projectRoot, args) {
   fs.mkdirSync(stateRoot, { recursive: true });
   assertRealPathInside(root, stateRoot, "Estado QA");
   const extractionRoot = fs.mkdtempSync(path.join(stateRoot, ".qa-reindex-extract-"));
+  // --code-only e o que torna "sem custo de tokens" uma garantia em vez de acidente.
+  // Sem ele, `extract` faz AST + extracao SEMANTICA POR LLM: um unico arquivo fora da lista
+  // de exclusoes (.adoc, .rst, .html, .png, .svg, .ipynb) faz o run exigir chave de API —
+  // e, quando a chave existe no ambiente, roda a extracao paga sobre o backend inteiro sem
+  // avisar. A flag mantem SQL e demais linguagens: migracao classifica como codigo.
   const graphifyArgs = [
     ...(manifest.commandArgs ?? []),
     "extract",
     ".",
+    "--code-only",
     "--out",
     extractionRoot,
     ...exclusions.flatMap((pattern) => ["--exclude", pattern]),

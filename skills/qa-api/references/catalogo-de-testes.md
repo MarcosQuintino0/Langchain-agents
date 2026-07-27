@@ -17,6 +17,7 @@ Aplicar este catálogo inteiro a cada endpoint inventariado. O catálogo define 
 - `CAT-10` — Listagem, filtros, ordenação e paginação
 - `CAT-11` — Repetição, idempotência e concorrência funcional
 - `CAT-12` — Upload e download
+- Evitar dupla contagem e omissões
 
 ## Regras de aplicação
 
@@ -48,9 +49,15 @@ Aplicar este catálogo inteiro a cada endpoint inventariado. O catálogo define 
   primeiro recurso de um handler declara `handlerCompartilhado` no manifesto, usa `completa` e se
   registra como campeão; os seguintes leem o registro e usam `contrato` com `handlerCobertoPor`
   igual ao campeão registrado. O gate confronta manifesto e registro (`QAAPI-032`): `contrato`
-  sem campeão registrado, campeão sem registro e prova completa duplicada reprovam. A dispensa
-  não vale para campo cuja validação o controller sobrescreve do handler genérico: nesse campo a
-  profundidade volta a ser completa, porque o código exercido deixa de ser o do campeão.
+  sem campeão registrado, campeão sem registro e prova completa duplicada reprovam.
+- **`contrato` exige herança sem reimplementação, e vale para o recurso inteiro.** A prova do
+  campeão só cobre o herdeiro enquanto o código executado for o mesmo. Recurso que reimplementa a
+  validação de qualquer campo de entrada — sobrescrita do método, validador próprio, middleware ou
+  decorator só dele — deixou de exercer o código provado: declarar `profundidade: "completa"` para
+  o recurso, não `contrato`. **A profundidade é por recurso, nunca por campo:** não existe forma de
+  declarar um campo `completa` dentro de um recurso `contrato`, e tentar isso não reabre a cobrança
+  — a reconciliação continua dispensando `CAT-02` e `CAT-04` em todos os campos. Na dúvida, usar
+  `completa`: ela cobra mais prova, nunca menos.
 - **Desconhecimento não fecha categoria.** Justificativa como "sem enum/formato declarado", "a entidade não declara limite" ou "a regra vive na dependência compilada" descreve o limite de quem investigou, não a inexistência da capacidade: sustenta `pendente` ou `bloqueada`, nunca `não se aplica` (`QAAPI-026`). A diferença aparece no relatório — `não se aplica` lê-se como "conferido, nada a fazer"; `bloqueada` lê-se como "não foi possível verificar".
 - Usar `bloqueada` quando a categoria se aplica, mas um impedimento objetivo impede analisar ou implementar o alvo. Se falta ambiente, credencial ou massa apenas para executar um teste já implementado, registrar o impedimento na execução, não na cobertura.
 - Manter `pendente` quando ainda faltar leitura, decisão ou implementação. Durante o planejamento, todo subcaso aplicável começa pendente.
@@ -177,7 +184,8 @@ O ID da própria rota é recurso inexistente. Um ID exigido no payload ou associ
 
 Relacionamento tem dois sentidos. O que o recurso referencia entra aqui; **o que referencia o
 recurso** — outra tabela com chave estrangeira apontando para a dele — pertence à `CAT-07`, porque
-restringe exclusão. Levantar os dois sentidos na descoberta, não só o primeiro.
+restringe exclusão. Levantar os dois sentidos na descoberta, não só o primeiro: o sentido inverso
+sai de `graphify affected "<Entidade>"` (ver `CAT-07`), não da leitura do próprio recurso.
 
 **Como comprovar:** status e código confirmados, não vazamento e, em mutações, ausência de criação ou alteração parcial.
 
@@ -189,10 +197,21 @@ restringe exclusão. Levantar os dois sentidos na descoberta, não só o primeir
 
 **Antes de declarar exclusão sem regra, procurar quem depende do recurso.** A dependência que
 bloqueia uma exclusão quase nunca está no serviço do próprio recurso — está em **outra** tabela ou
-entidade que aponta para ele. Procurar a relação no sentido inverso: chave estrangeira de outras
-tabelas referenciando a tabela do recurso (sem `ON DELETE CASCADE`), e entidades com campo ou
-`@ManyToOne` para a entidade do recurso. Achando uma, `CAT-07` é **aplicável** nos endpoints de
-exclusão: criar o dependente, tentar excluir o recurso e caracterizar a resposta.
+entidade que aponta para ele. Procurar a relação no sentido inverso, em duas fontes:
+
+```bash
+graphify affected "<Entidade>" --depth 1 --graph "<caminho-do-graph.json-do-alvo>"
+```
+
+O comando responde quem referencia a entidade, com arquivo e linha, e é a forma barata de fazer a
+pergunta — buscar o nome do recurso por texto devolve sobretudo os arquivos do próprio recurso, e o
+dependente fica enterrado no meio. Rodar sem `--relation` antes de filtrar; ver
+[descobrir-backend.md](descobrir-backend.md). Na migração, procurar chave estrangeira de outras
+tabelas referenciando a tabela do recurso e se ela tem `ON DELETE CASCADE` — o grafo mostra a
+referência no código, só a migração diz se o banco bloqueia ou apaga em cascata.
+
+Achando dependente, `CAT-07` é **aplicável** nos endpoints de exclusão: criar o dependente, tentar
+excluir o recurso e caracterizar a resposta.
 
 Serviço que só delega ao DAO **não prova ausência de regra** — prova apenas que a regra não está
 naquela camada. Uma restrição de integridade no banco é regra de negócio observável por HTTP, e a

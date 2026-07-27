@@ -11,7 +11,7 @@ diferente, e algumas dependem de outra para funcionar.
 
     Mapeia a estrutura do backend para localizar rotas, controllers e serviços rapidamente.
 
-    [:octicons-arrow-right-24: Comece aqui](../graphify/index.md)
+    [:octicons-arrow-right-24: Comece aqui](graphify/index.md)
 
 -   :material-api:{ .lg .middle } __QA API__
 
@@ -27,7 +27,7 @@ diferente, e algumas dependem de outra para funcionar.
 
     Fuzzing investigativo apoiado na `qa-api`, com perfis rastreáveis e replay de findings.
 
-    [:octicons-arrow-right-24: Comece aqui](../qa-api-fuzz/index.md)
+    [:octicons-arrow-right-24: Comece aqui](qa-api-fuzz/index.md)
 
 </div>
 

@@ -59,14 +59,21 @@ nav:
           - Visão geral: skills/qa-api/index.md
           - Instalação e configuração: skills/qa-api/configuracao.md
           - Como funciona: skills/qa-api/como-funciona.md
+          - Catálogo de testes: skills/qa-api/catalogo-de-testes.md
           - Como usar: skills/qa-api/como-usar.md
           - Graphify e reindexação: skills/qa-api/graphify.md
           - Cobertura e validação: skills/qa-api/cobertura.md
           - Handlers compartilhados: skills/qa-api/handlers-compartilhados.md
-          - Data-driven e tags dinâmicas: skills/qa-api/data-driven.md
           - Problemas comuns: skills/qa-api/problemas-comuns.md
-      - QA API Fuzz: '!include ./skills/qa-api-fuzz/mkdocs.yml'
-      - Graphify: '!include ./skills/graphify/mkdocs.yml'
+      - QA API Fuzz:
+          - Comece aqui: skills/qa-api-fuzz/index.md
+          - Como usar com segurança: skills/qa-api-fuzz/como-usar.md
+          - Entender o profile: skills/qa-api-fuzz/profile.md
+      - Graphify:
+          - Comece aqui: skills/graphify/index.md
+          - Instalação e validação: skills/graphify/instalacao.md
+          - Reindex e artefatos: skills/graphify/reindex.md
+          - Consultar o grafo: skills/graphify/consulta.md
   - Releases e distribuição:
       - Sincronização manual: sincronizacao-manual.md
       - Releases e versionamento: releases-e-versionamento.md
@@ -84,7 +91,6 @@ nav:
 
 plugins:
   - search
-  - monorepo
 
 markdown_extensions:
   - admonition

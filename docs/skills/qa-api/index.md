@@ -27,6 +27,7 @@ A skill não é destinada a fuzzing, carga, performance ou UI. Para fuzzing e pr
 Veja também:
 
 - [Como funciona](como-funciona.md)
+- [Catálogo de testes](catalogo-de-testes.md)
 - [Como usar](como-usar.md)
 - [Cobertura e oráculos](cobertura.md)
 - [Graphify](graphify.md)

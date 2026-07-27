@@ -69,11 +69,16 @@ essa observação não custa leitura extra. Quando herdar:
 2. Handler **sem campeão registrado** → este recurso é o campeão: declarar no manifesto
    `"handlerCompartilhado": "<NomeDoHandler>"` com `"profundidade": "completa"` e criar ou
    atualizar o registro com `cobertoPor` (este recurso) e `provaEm` (o diretório dele).
-3. Handler **com campeão registrado** → declarar `"handlerCompartilhado"`, `"profundidade":
-   "contrato"` e `"handlerCobertoPor"` igual ao campeão do registro. Só `CAT-03` continua por
-   campo; ausência, nulidade e limites são herdados da prova do campeão.
-4. Campo cuja validação o controller **sobrescreve** do handler genérico não herda nada: manter
-   a profundidade completa naquele campo mesmo em recurso `contrato`.
+3. Handler **com campeão registrado**, e este recurso herda **sem reimplementar a validação** →
+   declarar `"handlerCompartilhado"`, `"profundidade": "contrato"` e `"handlerCobertoPor"` igual ao
+   campeão do registro. Só `CAT-03` continua por campo; ausência, nulidade e limites são herdados
+   da prova do campeão.
+4. Recurso com **validação própria** em qualquer campo de entrada — sobrescrita do método,
+   validador dedicado, middleware ou decorator só dele → `"profundidade": "completa"`, mesmo que o
+   handler já tenha campeão. O código executado deixou de ser o provado, então não há prova a
+   herdar. **A profundidade é do recurso, não do campo:** declarar `contrato` e tentar provar um
+   campo "por fora" não funciona — a reconciliação dispensa `CAT-02` e `CAT-04` em todos os campos
+   do recurso, e o teste extra não aparece como cobertura. Na dúvida, `completa`.
 
 O registro tem o formato `{ "handlers": { "<NomeDoHandler>": { "cobertoPor": "<recurso>",
 "provaEm": "cypress/e2e/apis/<recurso>" } } }`. Ele é fonte de verdade versionada e revisável em

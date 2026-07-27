@@ -11,10 +11,11 @@ convenção existente do projeto quando ela não enfraquecer cobertura, oráculo
 - Títulos dos testes
 - Rastreabilidade entre título, assertions e matriz
 - Tags de rastreabilidade
+- Data-driven e tags dinâmicas
 - Documentação viva, AAA e comentários intencionais
 - Fluxo Cypress: encadeamento plano e Arrange por helper
+- Nomear o contrato para leitura em português
 - Organização e helpers
-- Cenários data-driven
 - Massa, isolamento e cleanup
 - Segurança e logs
 - Antipadrões
@@ -198,11 +199,31 @@ Condições que o resolvedor exige (e o gate reprova quando faltam, `QAAPI-034`)
 - a interpolação usa identificador simples ou acesso pontilhado (`${campo}`, `${caso.rota}`) — sem
   expressões.
 
-Em varredura por campo, usar `@campo ${campo}` por iteração em vez de acumular todos os campos numa
-única tag: cada caso deve provar exatamente o campo que exercitou. O corpo do loop segue as mesmas
-regras de qualquer teste — AAA reconhecível, oráculo visível, mensagem diagnóstica com o dado do
-caso. Não criar DSL própria (`testarCrudPadrao(...)`) para "economizar" além disso: abstração que
-esconde ação e oráculo custa mais em manutenção do que economiza em linhas.
+Em **qualquer** loop data-driven, cada caso declara a entrada que exercita, a expectativa própria e
+texto suficiente para formar título único — vale tanto para varredura por campo quanto para
+invariante transversal por endpoint.
+
+Em varredura por campo, usar além disso `@campo ${campo}` por iteração, em vez de acumular todos os
+campos numa única tag: cada caso deve provar exatamente o campo que exercitou.
+
+```js
+[
+  { campo: "projectId", valor: null, esperado: "nulo" },
+  { campo: "projectId", valor: "abc", esperado: "tipo inválido" },
+].forEach(({ campo, valor, esperado }) => {
+  // @endpoint POST /crm/recursos/insert  @cat CAT-03  @campo ${campo}
+  it(`deve rejeitar ${campo} com ${esperado} sem criar registro`, () => {
+    // executar e comprovar este caso específico
+  });
+});
+```
+
+O corpo do loop segue as mesmas regras de qualquer teste — AAA reconhecível, oráculo visível,
+mensagem diagnóstica com o dado do caso. **Não juntar regras, campos ou oráculos diferentes apenas
+para diminuir linhas**, e não criar DSL própria (`testarCrudPadrao(...)`) para "economizar" além
+disso: abstração que esconde ação e oráculo custa mais em manutenção do que economiza em linhas.
+
+Na matriz, referenciar o **título resolvido** de cada caso, nunca o template com `${...}`.
 
 ## Documentação viva, AAA e comentários intencionais
 
@@ -396,25 +417,6 @@ coerente do consumidor; quando ele não existir, adotar a arquitetura de
 Helpers escondem detalhes técnicos, não o comportamento. O spec precisa continuar mostrando a
 operação principal, a consulta usada como prova e a assertion específica do cenário. Se entender
 um teste exigir seguir uma cadeia de helpers opacos, reduzir a abstração.
-
-## Cenários data-driven
-
-Usar data-driven para partições homogêneas que repetem a mesma ação e o mesmo tipo de oráculo.
-Cada caso deve declarar entrada, expectativa própria e texto suficiente para formar título único.
-
-```js
-[
-  { campo: "projectId", valor: null, esperado: "nulo" },
-  { campo: "projectId", valor: "abc", esperado: "tipo inválido" },
-].forEach(({ campo, valor, esperado }) => {
-  it(`deve rejeitar ${campo} com ${esperado} sem criar registro`, () => {
-    // executar e comprovar este caso específico
-  });
-});
-```
-
-Não juntar regras, campos ou oráculos diferentes apenas para diminuir linhas. Referenciar na matriz
-o título resolvido de cada caso, não o template com `${...}`.
 
 ## Massa, isolamento e cleanup
 

@@ -1,24 +1,25 @@
 # Instalação do Graphify
 
-A versão do Graphify fica travada em `manifest.json`.
+A versão do Graphify fica travada em `manifest.json` — leia-o antes de instalar; ele é a fonte de
+verdade, não este arquivo.
 
 ```text
-graphifyy==0.9.8
+graphifyy[mcp,sql]==0.9.26
 ```
 
 ## Opção recomendada
 
-No projeto consumidor que já contém a skill `graphify`, instale somente o CLI travado:
+No projeto consumidor que já contém a skill `graphify`, instale o CLI travado com os extras:
 
 ```bash
-uv tool install graphifyy==0.9.8
+uv tool install "graphifyy[mcp,sql]==0.9.26"
 ```
 
 Alternativas:
 
 ```bash
-pipx install graphifyy==0.9.8
-pip install graphifyy==0.9.8
+pipx install "graphifyy[mcp,sql]==0.9.26"
+pip install "graphifyy[mcp,sql]==0.9.26"
 ```
 
 ## Validação
@@ -34,6 +35,9 @@ node .agents/skills/graphify/tools/graphify-runner.mjs --check
 - O comando exposto no terminal é `graphify`.
 - Durante o uso da `qa-api`, Graphify não é instalado novamente.
 - A troca de versão deve ser intencional e registrada no `manifest.json`.
+- Os extras fazem parte da versão travada, não são opcionais: `sql` evita que migrações somem do
+  grafo em silêncio; `mcp` habilita o servidor MCP (`query_graph`, `shortest_path`, `get_node`).
+  Instalar sem eles reproduz defeitos já corrigidos.
 
 ## Integração por plataforma de IA
 

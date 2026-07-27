@@ -143,11 +143,22 @@ Mesmo em `contrato`, continuam exigidos por recurso, porque descrevem a entidade
 - **schemas de resposta** de cada entidade.
 
 !!! warning "A exceção que impede o tiro no pé"
-    `contrato` só vale se o controller concreto realmente passa pelo código do pai. Se ele
-    **sobrescreve** a validação de um campo (`@Override` que reimplementa `insert`, `update` ou o
-    validador de entrada), aquele campo **volta a exigir profundidade completa** — o código exercido
-    deixou de ser o do campeão. A regra prática: herdou sem sobrescrever → `contrato`; sobrescreveu →
-    `completa` naquilo que sobrescreveu.
+    `contrato` só vale se o recurso realmente passa pelo código do pai. Se ele tem **validação
+    própria** em qualquer campo de entrada — método sobrescrito, validador dedicado, middleware ou
+    decorator só dele —, o código exercido deixou de ser o do campeão e não há prova a herdar: o
+    recurso inteiro volta a `completa`.
+
+    A regra prática: herdou sem reimplementar → `contrato`; reimplementou qualquer coisa →
+    `completa`.
+
+!!! danger "A profundidade é do recurso, nunca do campo"
+    Não existe forma de declarar um campo `completa` dentro de um recurso `contrato`. A
+    reconciliação recebe **uma** profundidade por recurso e a aplica a todos os campos; as exceções
+    por campo (`naoAplica`, `pendente`, `bloqueada`) só **fecham** categorias, nunca reabrem.
+
+    Consequência prática: num recurso `contrato`, escrever testes de `CAT-02`/`CAT-04` para um campo
+    específico **não aparece como cobertura** — as células continuam `dispensada`. O trabalho é
+    feito e some do relatório. Se um campo precisa dessa prova, o recurso precisa ser `completa`.
 
 ## Quando a IA lê isso
 
@@ -262,7 +273,7 @@ Com `--manifesto-estrito`, o aviso vira erro e bloqueia o gate.
 
 ## Economia dupla
 
-Esta página corta a **repetição entre recursos**; a página
-[Data-driven e tags dinâmicas](data-driven.md) corta a **repetição dentro de cada spec**. As duas
-se somam: num recurso herdeiro típico, juntas reduzem em cerca de 25% o código gerado, revisado e
-relido — sem remover uma célula do relatório.
+Esta página corta a **repetição entre recursos**; a seção *Data-driven e tags dinâmicas* de
+`references/padroes-de-codigo-cypress.md`, na skill, corta a **repetição dentro de cada spec**. As
+duas se somam: num recurso herdeiro típico, juntas reduzem em cerca de 25% o código gerado, revisado
+e relido — sem remover uma célula do relatório.

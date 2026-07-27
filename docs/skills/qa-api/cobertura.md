@@ -43,8 +43,8 @@ Cobertura e execução são dimensões diferentes. As três conclusões são cum
 
 Categoria e execução não podem ser inferidas pelo texto do teste. Cada vínculo precisa apontar para
 uma prova específica do `it`, e `aprovado` só pode vir de execução real. Em specs data-driven, o
-tooling resolve título e tag caso a caso a partir do array literal do loop — ver
-[Data-driven e tags dinâmicas](data-driven.md).
+tooling resolve título e tag caso a caso a partir do array literal do loop — ver a seção
+*Data-driven e tags dinâmicas* de `references/padroes-de-codigo-cypress.md`, na skill.
 
 ### Onde a cobertura fica registrada
 

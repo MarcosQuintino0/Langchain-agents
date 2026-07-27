@@ -5,7 +5,7 @@ Usar esta referência antes de criar ou ampliar testes e sempre que uma revisão
 ## Sumário
 
 - Usar as fontes
-- Usar o Graphify (obrigatório por padrão) — validar, **consultar** e só então ler
+- Usar o Graphify (obrigatório por padrão) — validar, **consultar**, perguntar **quem depende** e só então ler
 - Inventariar todos os endpoints
 - Rastrear cada endpoint
 - Conferir completude
@@ -21,13 +21,13 @@ Usar esta referência antes de criar ou ampliar testes e sempre que uma revisão
 ## Usar o Graphify (obrigatório por padrão)
 
 O Graphify é o ponto de partida obrigatório da descoberta: um mapa estrutural (gerado por extração
-AST, sem custo de tokens) que aponta quais arquivos, símbolos, chamadas, DTOs, validators, guards,
-serviços e persistência importam para cada endpoint. Ele **estreita a leitura, não a substitui** — o
+AST local, sem custo de tokens) que aponta quais arquivos, símbolos, chamadas, DTOs, validators,
+guards, serviços e persistência importam para cada endpoint. Ele **estreita a leitura, não a substitui** — o
 mapa localiza; a fonte confirma. Sempre ler o backend para comprovar método, rota, campos e regras.
 
 1. Validar o mapa em cache antes de tudo, com o check determinístico (sem tokens): `npm run qa:reindex:check` no consumidor, ou `node <skill>/scripts/qa-reindex.mjs --check`.
 2. Mapa válido em cache: usá-lo, **sem regenerar**.
-3. Mapa ausente, com drift, corrompido ou desatualizado: **(re)gerar** com o reindex — `npm run qa:reindex`, ou `node <skill>/scripts/qa-reindex.mjs --backend <caminho-do-backend>`. Isso executa o Graphify na versão travada e organiza `graph.json`, `graph.html` e `backend-graph.lock.json` em `.agents/state/qa-api/`. Confirmar o caminho real do backend antes de rodar e nunca inventá-lo.
+3. Mapa ausente, com drift, corrompido ou desatualizado: **(re)gerar** com o reindex — `npm run qa:reindex`, ou `node <skill>/scripts/qa-reindex.mjs --backend <caminho-do-backend>`. Isso executa o Graphify na versão travada e organiza `graph.json`, `graph.html` e `backend-graph.lock.json` em `.agents/state/qa-api/`. Confirmar o caminho real do backend antes de rodar e nunca inventá-lo. **Sempre pelo reindex, nunca chamando `graphify extract` na mão:** o reindex passa `--code-only`, sem o qual o `extract` faz extração semântica por LLM — exige chave de API e, quando ela existe no ambiente, roda extração paga sobre o backend inteiro sem avisar.
 4. Graphify não instalado: instalar a versão travada seguindo a skill irmã `graphify` e seu `manifest.json`, sob a mesma regra de instalações sob autorização do projeto; depois gerar o mapa.
 5. **Consultar o grafo antes de procurar no backend.** Validar o mapa não é usá-lo: o comando de
    consulta é este, e o `--graph` é obrigatório (sem ele o Graphify procura em `./graphify-out` a
@@ -54,8 +54,36 @@ mapa localiza; a fonte confirma. Sempre ler o backend para comprovar método, ro
      do código.
    - O grafo cobre bem o código-fonte; ele **não** reconstrói o estado final de colunas a partir das
      migrações. Constraint de banco continua vindo da leitura das migrações.
-6. Não parar no que o mapa aponta: seguir do controller ao serviço, validator, middleware e repositório na própria fonte. O grafo **estreita a leitura, não a substitui**.
-7. Cair na leitura direta **apenas** quando o Graphify não puder rodar por impedimento objetivo: não instalável ou não autorizado, backend que não é um repositório Git limpo, ou backend em outro volume de disco. Nesse caso, continuar pela leitura direta do backend e registrar explicitamente a limitação. A leitura direta é fallback registrado, não a norma; não bloquear todo o trabalho apenas por isso.
+6. **Perguntar ao grafo quem depende do recurso, antes de concluir que ninguém depende.** O `query`
+   responde "o que este símbolo usa"; a pergunta inversa — "quem usa este símbolo" — é do `affected`,
+   e é ela que sustenta `CAT-06` e `CAT-07`:
+
+   ```bash
+   graphify affected "<Entidade>" --depth 1 --graph "<caminho-do-graph.json-do-alvo>"
+   ```
+
+   Consultar pelo nome da **entidade** (`Cancellation`), não do controller: a dependência que impede
+   uma exclusão mora em outra entidade que aponta para esta. A resposta traz cada dependente com
+   relação, arquivo e linha.
+
+   Regras de uso:
+   - **Rodar sem `--relation` primeiro.** O vocabulário de arestas depende do extrator da linguagem,
+     e filtrar por um nome adivinhado devolve `No affected nodes found` — vazio com aparência de
+     resposta legítima, que se lê como "não há dependente". Ler os rótulos entre colchetes da saída
+     não filtrada e só então filtrar. Em Java, herança sai como `inherits`; `extends` é aceito pelo
+     comando e nunca aparece.
+   - **Usar `--depth 1` para a pergunta de dependência.** O padrão é 2 e traz alcance transitivo que
+     mistura quem depende do recurso com quem depende dos dependentes.
+   - O resultado inclui os próprios arquivos do recurso (controller, service, DAO). O que interessa
+     para `CAT-07` é o que está **fora** deles.
+   - Achou dependente: `CAT-07` é aplicável nos endpoints de exclusão. Não achou: isso sustenta a
+     conclusão, mas continua valendo conferir a migração — `affected` enxerga a referência no
+     código, e é a migração que diz se o banco bloqueia a exclusão ou apaga em cascata.
+   - `--relation inherits` (em Java) lista os herdeiros de um controller abstrato: é o caminho
+     determinístico para confirmar `handlerCompartilhado`, em vez de depender de reparar no
+     `extends` da primeira linha da classe.
+7. Não parar no que o mapa aponta: seguir do controller ao serviço, validator, middleware e repositório na própria fonte. O grafo **estreita a leitura, não a substitui**.
+8. Cair na leitura direta **apenas** quando o Graphify não puder rodar por impedimento objetivo: não instalável ou não autorizado, backend que não é um repositório Git limpo, ou backend em outro volume de disco. Nesse caso, continuar pela leitura direta do backend e registrar explicitamente a limitação. A leitura direta é fallback registrado, não a norma; não bloquear todo o trabalho apenas por isso.
 
 ## Inventariar todos os endpoints
 

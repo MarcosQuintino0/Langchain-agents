@@ -107,9 +107,12 @@ Opcoes:
                                     specs. Use na fase de planejamento, antes dos testes.
   --manifesto-estrito               Exigir que cada justificativa de naoAplica cite
                                     evidencia (arquivo, linha, CAT ou endpoint).
-  --exigir-campos                   Exigir que todo endpoint de escrita declare a
+  --exigir-campos                   Reprovar quando um endpoint de escrita nao declarar a
                                     superficie de entrada ("schemaEntrada" ou "semCorpo").
-                                    Sem a flag, a ausencia so gera aviso.
+                                    Sem a flag a ausencia gera aviso (QAAPI-027), nunca
+                                    silencio: endpoint sem superficie declarada tem zero
+                                    celulas de campo, e o resumo zerado tambem apaga o
+                                    alerta CAMPOS do relatorio.
   --schemas=<dir>                   Diretorio dos schemas JSON. Padrao: procura
                                     cypress/fixtures/schemas subindo a partir do recurso.
   --json                            Emitir somente JSON.
@@ -855,6 +858,7 @@ function validarGabarito(root, options, errors, warnings = []) {
     exigir: options.requireFields ?? false,
   });
   for (const erro of campos.errors) errors.push(erro);
+  for (const aviso of campos.warnings ?? []) warnings.push(aviso);
 
   // QAAPI-032: profundidade reduzida ou handler compartilhado declarado precisam bater com
   // o registro versionado .agents/config/qa-api/handlers.json (campeao unico por handler).

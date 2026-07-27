@@ -87,11 +87,17 @@ skill, inclusive dentro de uma pasta excluída da distribuição.
 | `tests/skills/<nome>/` | Recomendado | Validação de estrutura, assets, scripts e evals. |
 
 !!! warning "Não crie um segundo portal dentro da skill"
-    O padrão novo é manter README, manual e MkDocs em `docs/skills/<nome>/` e registrar as páginas no
-    `mkdocs.yml` da raiz. Assim essa documentação não é enviada por engano ao consumidor.
+    O manual e as páginas do MkDocs ficam em `docs/skills/<nome>/`, registradas no `mkdocs.yml` da
+    raiz. Uma pasta `docs/` ou um `mkdocs.yml` dentro de `skills/<nome>/` viaja na distribuição e
+    vira uma segunda cópia da documentação no consumidor — cópia que ninguém lê lá e que desatualiza
+    sem alertar. Foi assim que a versão travada do Graphify ficou apontando `0.9.8` no projeto
+    consumidor depois de o `manifest.json` já estar em `0.9.26`.
 
-    `graphify` e `qa-api-fuzz` ainda possuem documentação interna e `mkdocs.yml` por compatibilidade
-    com a estrutura anterior. Eles são exceções atuais, não o modelo para uma skill nova.
+    O `README.md` é a exceção deliberada: ele fica na skill, porque é a capa que o GitLab renderiza
+    ao abrir a pasta.
+
+    A regra é verificada por `tests/skills/estrutura-docs.test.mjs`; `graphify` e `qa-api-fuzz` foram
+    migrados e não há mais exceção legada.
 
 ## 3. Escreva um `SKILL.md` pequeno
 

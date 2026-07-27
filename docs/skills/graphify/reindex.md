@@ -1,11 +1,22 @@
 # Reindex e artefatos
 
-O reindex atualiza o mapa estrutural do backend usado pelas skills de QA.
+O reindex atualiza o mapa estrutural do backend usado pelas skills de QA. Ele é o **único** caminho
+para gerar o grafo — o runner da skill `graphify` apenas valida a versão instalada.
 
 ```bash
 npm run qa:reindex
 npm run qa:reindex:check
 ```
+
+Os scripts npm acima existem quando o projeto foi preparado pela `qa-api`. Sem eles, a forma direta
+funciona em qualquer projeto:
+
+```bash
+node .agents/skills/qa-api/scripts/qa-reindex.mjs --check
+node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>
+```
+
+O `--check` não aceita `--backend`: ele usa o backend registrado no lock.
 
 ## O que é gerado
 

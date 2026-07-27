@@ -4,23 +4,28 @@ Skill compartilhada para validar e executar a versão travada do Graphify usada 
 
 ## Versão travada
 
+Consulte sempre `manifest.json` — é a fonte de verdade da versão e dos extras.
+
 ```text
-graphifyy==0.9.8
+graphifyy[mcp,sql]==0.9.26
 ```
+
+O extra `sql` é obrigatório: sem ele, migrações não geram nó no grafo e o `extract` termina em
+silêncio como se tivesse funcionado.
 
 ## Instalação recomendada
 
-No projeto consumidor que já contém a skill `graphify`, instale somente o CLI travado:
+No projeto consumidor que já contém a skill `graphify`, instale somente o CLI travado, com os extras:
 
 ```bash
-uv tool install graphifyy==0.9.8
+uv tool install "graphifyy[mcp,sql]==0.9.26"
 ```
 
 Alternativas:
 
 ```bash
-pipx install graphifyy==0.9.8
-pip install graphifyy==0.9.8
+pipx install "graphifyy[mcp,sql]==0.9.26"
+pip install "graphifyy[mcp,sql]==0.9.26"
 ```
 
 ## Validação

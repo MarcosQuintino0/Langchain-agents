@@ -59,7 +59,7 @@ export function validarCamposDoManifesto(
   { arquivo, rawText, dirRecurso, dirSchemas, its = [], verificarCobertura = true, exigir = false } = {},
 ) {
   const endpoints = Array.isArray(dados?.endpoints) ? dados.endpoints : [];
-  if (endpoints.length === 0) return { errors: [], linhas: [], resumo: undefined };
+  if (endpoints.length === 0) return { errors: [], warnings: [], linhas: [], resumo: undefined };
 
   const recurso = typeof dados?.recurso === "string" ? dados.recurso : undefined;
   const resultado = reconciliarCampos({
@@ -80,15 +80,20 @@ export function validarCamposDoManifesto(
     return indice < 0 ? undefined : rawText.slice(0, indice).split(/\r?\n/).length;
   };
 
-  const errors = resultado.errors.map((erro) => {
-    const alvo = /^([A-Z]+ [^:]+):/.exec(erro.message);
+  const ancorar = (item) => {
+    const alvo = /^([A-Z]+ [^:]+):/.exec(item.message);
     const linha = alvo ? linhaDe(`"${alvo[1]}"`) : undefined;
     return {
-      ...erro,
+      ...item,
       ...(arquivo ? { file: arquivo } : {}),
       ...(linha ? { line: linha } : {}),
     };
-  });
+  };
 
-  return { errors, linhas: resultado.linhas, resumo: resultado.resumo };
+  return {
+    errors: resultado.errors.map(ancorar),
+    warnings: (resultado.warnings ?? []).map(ancorar),
+    linhas: resultado.linhas,
+    resumo: resultado.resumo,
+  };
 }

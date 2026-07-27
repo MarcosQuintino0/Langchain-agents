@@ -14,7 +14,18 @@ Isso não impede o trabalho. A IA pode ler o backend local e usar Graphify como 
 
 ## O Graphify está ausente ou desatualizado
 
-Continue pela leitura direta do código. Regenerar o mapa é opcional e depende de autorização e da versão travada da skill `graphify`.
+Graphify é o ponto de partida **obrigatório por padrão** da descoberta, não um recurso opcional: a
+IA valida o mapa em cache (`--check`) e, se ausente ou com drift, regenera com o reindex. Só cai
+para a leitura direta do backend quando o Graphify não pode rodar por um impedimento objetivo —
+não instalável ou não autorizado no projeto, backend fora de um repositório Git limpo, ou backend
+em outro volume de disco — e nesse caso registra explicitamente a limitação no fechamento. Veja
+[Graphify e reindexação](graphify.md).
+
+## A reindexação termina com o grafo vazio (Windows)
+
+Se a saída mencionar `No such file or directory` num arquivo `.tmp` e o grafo sair sem nós, o
+motivo provável é o limite de 260 caracteres do Windows: o cache do Graphify grava temporários de
+nome longo dentro do projeto. Mova o projeto para um caminho mais curto e reindexe.
 
 ## Não há credencial para um perfil
 

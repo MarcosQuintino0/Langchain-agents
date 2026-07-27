@@ -9,32 +9,42 @@ Use esta skill para configurar, validar ou executar Graphify no ecossistema de Q
 
 ## Versão travada
 
-Leia `manifest.json` antes de orientar instalação ou execução.
+Leia `manifest.json` antes de orientar instalação ou execução — ele é a fonte de verdade da versão
+e dos extras; os números abaixo são ilustrativos e ficam desatualizados a cada bump.
 
 ```text
-graphifyy==0.9.8
+graphifyy[mcp,sql]==0.9.26
 ```
 
-O pacote Python é `graphifyy`; o comando exposto no terminal é `graphify`.
+O pacote Python é `graphifyy`; o comando exposto no terminal é `graphify`. Os extras `mcp` (servidor
+MCP) e `sql` (parser de migrações SQL) fazem parte da versão travada: sem `sql`, migrações não geram
+nó no grafo e o `extract` termina em silêncio como se tivesse funcionado.
 
 ## Instalação recomendada
 
-No projeto consumidor que já contém a skill `graphify`, instale somente a versão travada do CLI:
+No projeto consumidor que já contém a skill `graphify`, instale somente a versão travada do CLI,
+com os extras:
 
 ```bash
-uv tool install graphifyy==0.9.8
+uv tool install "graphifyy[mcp,sql]==0.9.26"
 ```
 
-Quando `uv` não estiver disponível, use `pipx install graphifyy==0.9.8` ou
-`pip install graphifyy==0.9.8`.
+Quando `uv` não estiver disponível, use `pipx install "graphifyy[mcp,sql]==0.9.26"` ou
+`pip install "graphifyy[mcp,sql]==0.9.26"`.
 
 ## Uso padronizado
 
-Use `tools/graphify-runner.mjs` para validar versão e executar Graphify:
+Use `tools/graphify-runner.mjs` apenas para validar a versão instalada:
 
 ```bash
 node .agents/skills/graphify/tools/graphify-runner.mjs --check
-node .agents/skills/graphify/tools/graphify-runner.mjs --backend ../backend
+```
+
+**Gerar o grafo é responsabilidade do `qa-reindex`, não deste runner.** Ele exclui documentação da
+extração e escreve fora do backend, mantendo limpa a árvore Git que a própria checagem exige:
+
+```bash
+node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>
 ```
 
 ## Relação com qa-api

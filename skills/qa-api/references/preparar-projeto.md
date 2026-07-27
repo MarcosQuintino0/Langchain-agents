@@ -27,11 +27,15 @@ Usar esta referência quando for necessário instalar, configurar ou adaptar Cyp
    consumidor com o asset inteiro.
 7. Instalar ou atualizar dependências somente quando o pedido autorizar. Caso contrário, informar o
    comando exato e continuar no que não depender dele.
-8. Consultar [organizar-codigo.md](organizar-codigo.md) e
+8. Garantir `.agents/state/` no `.gitignore` do consumidor **antes do primeiro reindex**. O grafo é
+   derivado e regenerável, e o `qa-reindex` reprova de saída enquanto o diretório não estiver
+   ignorado (`.agents/state/ não está ignorado pelo Git`). Não ignorar `.agents/config/` junto: o
+   registro de handlers é fonte de verdade e precisa ser versionado.
+9. Consultar [organizar-codigo.md](organizar-codigo.md) e
    [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md). Adaptar completamente rotas,
    campos, schemas, perfis, transporte e cleanup antes de escrever a suíte.
-9. Executar formatação, lint e `scripts/validar-suite-gerada.mjs` sobre cada diretório de recurso
-   criado pela arquitetura-base; corrigir os erros antes do Cypress.
+10. Executar formatação, lint e `scripts/validar-suite-gerada.mjs` sobre cada diretório de recurso
+    criado pela arquitetura-base; corrigir os erros antes do Cypress.
 
 ## Preparação completa quando não houver base
 
@@ -69,12 +73,24 @@ colidirem, oferecer estes scripts:
   "lint:fix": "eslint . --fix",
   "format": "prettier . --write",
   "format:check": "prettier . --check",
-  "qa:check": "npm run format:check && npm run lint && npm run test:api"
+  "qa:check": "npm run format:check && npm run lint && npm run test:api",
+  "qa:reindex:check": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --check",
+  "qa:reindex": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>"
 }
 ```
 
 Adaptar o encadeamento de `qa:check` ao gerenciador do consumidor. Não presumir que `npm` seja usado
 quando houver lockfile de pnpm ou Yarn.
+
+**Substituir `<CAMINHO-DO-BACKEND>` pelo caminho confirmado antes do primeiro reindex.** Não inventar
+o caminho nem deixar um valor plausível como `../backend`: um caminho errado que existe indexa o
+repositório errado e produz um grafo válido do projeto errado — falha silenciosa, pior que a
+ausência do script. Com o placeholder intacto, o erro se explica sozinho
+(`Backend não encontrado: <CAMINHO-DO-BACKEND>.`). O `qa:reindex:check` não leva caminho: ele usa o
+backend registrado no lock, e recusa `--backend`.
+
+Quando o consumidor indexar mais de um backend, criar um script por alvo em vez de reaproveitar o
+mesmo nome, mantendo `qa:reindex` e `qa:reindex:check` como atalhos para o alvo principal.
 
 ## Bibliotecas
 
