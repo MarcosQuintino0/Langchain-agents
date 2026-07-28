@@ -18,7 +18,18 @@ export function construirMatriz({ its, manifesto, report }) {
 
   const cobertura = new Map(); // endpoint -> cat -> [itRef]
   const endpointsVistos = new Set();
-  const alertas = { semTag: [], foraDoManifesto: [], tagsIncompletas: [], naoAplicaTestado: [] };
+  const alertas = {
+    semTag: [],
+    foraDoManifesto: [],
+    tagsIncompletas: [],
+    naoAplicaTestado: [],
+    // @bug marcado: vermelho esperado. bugVerde e a contradicao que pede decisao humana —
+    // ou o defeito foi corrigido (tire a tag) ou a assertion foi rebaixada ao comportamento
+    // defeituoso. vermelhoSemBug e o inverso: possivel regressao nova, ainda nao triada.
+    bugsConhecidos: [],
+    bugsVerdes: [],
+    vermelhosSemBug: [],
+  };
   let falhas = 0; // its distintos que falharam na ultima execucao
 
   for (const it of its) {
@@ -42,6 +53,13 @@ export function construirMatriz({ its, manifesto, report }) {
     endpointsVistos.add(endpoint);
     const estado = estadoDoIt(it, report);
     if (estado === "failed") falhas += 1;
+    const refDoIt = { arquivo: it.arquivo, linha: it.linha, titulo: it.titulo, endpoint };
+    if (it.bug) {
+      alertas.bugsConhecidos.push({ ...refDoIt, motivo: it.motivoBug ?? null });
+      if (estado === "passed") alertas.bugsVerdes.push({ ...refDoIt, motivo: it.motivoBug ?? null });
+    } else if (estado === "failed") {
+      alertas.vermelhosSemBug.push(refDoIt);
+    }
     for (const cat of cats) {
       if (!cobertura.has(endpoint)) cobertura.set(endpoint, new Map());
       const porCat = cobertura.get(endpoint);
@@ -161,6 +179,9 @@ export function construirMatriz({ its, manifesto, report }) {
     falhas,
     semTag: alertas.semTag.length,
     tagsForaDoManifesto: alertas.foraDoManifesto.length,
+    bugsConhecidos: alertas.bugsConhecidos.length,
+    bugsVerdes: alertas.bugsVerdes.length,
+    vermelhosSemBug: alertas.vermelhosSemBug.length,
     na: naCount,
     temManifesto,
     temReport,

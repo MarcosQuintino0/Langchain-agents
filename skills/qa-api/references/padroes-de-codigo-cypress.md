@@ -137,6 +137,25 @@ it("deve rejeitar title com 121 caracteres sem criar registro", () => {
   responder "a `CAT-04` foi feita no campo `title`?".
 - `@alvo` (opcional): um slug curto do subcaso (partição, regra), para diferenciar vários
   `it` do mesmo `@endpoint`/`@cat`/`@campo`.
+- `@bug` (opcional): marca um `it` que está **vermelho por defeito confirmado do produto**, não por
+  falha do teste. Exige a linha `// bug:` logo abaixo, dizendo o que o contrato exige e o que a API
+  faz hoje (`QAAPI-035`):
+
+```js
+// @endpoint POST /service-requests  @cat CAT-02  @campo title  @bug
+// bug: contrato exige 400 com mensagem de negócio; a API responde 500 com stack trace.
+it("deve recusar criação sem title", () => { /* ... */ });
+```
+
+  A tag entra **só depois de executar e confirmar** — ver [analisar-execucao.md](analisar-execucao.md).
+  Divergência apenas suspeita, sem execução que comprove, é `pendente` no manifesto e nunca `@bug` no
+  spec: a leitura estática do backend não distingue "sem validação" de "validação numa camada que eu
+  não abri".
+
+  Ela existe porque, sem marcação, **vermelho esperado e regressão nova são indistinguíveis no
+  código** — e uma suíte permanentemente vermelha deixa de ser lida. O relatório separa os dois, e
+  avisa quando um `it` marcado `@bug` passa: ou o defeito foi corrigido (remova a tag), ou a
+  assertion foi rebaixada ao comportamento defeituoso.
 
 A tag é índice, não oráculo: ela declara o que o teste pretende cobrir; a assertion é que prova. O
 relatório nunca marca algo como aprovado por causa da tag — só por execução real. Uma tag que não

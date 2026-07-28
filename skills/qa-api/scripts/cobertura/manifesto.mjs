@@ -37,6 +37,20 @@ const JUSTIFICATIVAS_GENERICAS = new Set([
 const JUSTIFICATIVA_MINIMA = 12; // caracteres uteis
 const NOME_MANIFESTO = "cobertura.json";
 
+// Identificador de codigo do backend na justificativa: getAllPaged, ChannelService, findById.
+// A justificativa existe para OUTRA pessoa conferir; se so quem abre a classe consegue dizer se
+// ela e verdadeira, ela nao cumpre a funcao. Aviso, nao erro: API com campo "dataInicial"
+// legitimamente escreve camelCase na prosa.
+const IDENTIFICADOR_DE_CODIGO = /\b(?:[a-z]+[A-Z]\w*|[A-Z][a-z]+(?:Service|Controller|Repository|Handler|Dao|Entity|Impl)\w*)\b/;
+
+// Termos que so existem para quem le o codigo, nao o contrato.
+const JARGAO = /\bsuperficie de transporte\b|\bconsulta pura\b|\benderec[ao]\b.*\bidentificador\b/i;
+
+function citaCodigoDoBackend(justificativa) {
+  const texto = String(justificativa ?? "");
+  return IDENTIFICADOR_DE_CODIGO.test(texto) || JARGAO.test(texto);
+}
+
 // ---------------------------------------------------------------------------
 // Leitura para o relatorio
 // ---------------------------------------------------------------------------
@@ -153,8 +167,11 @@ function citaEvidencia(texto) {
 //   QAAPI-022  justificativa de naoAplica real (nao vazia, nao generica); estrito exige evidencia.
 export function validarManifesto(dados, { arquivo, rawText, estrito = false } = {}) {
   const errors = [];
+  const warnings = [];
   const add = (code, message, line) =>
     errors.push({ code, message, ...(arquivo ? { file: arquivo } : {}), ...(line ? { line } : {}) });
+  const avisar = (code, message, line) =>
+    warnings.push({ code, message, ...(arquivo ? { file: arquivo } : {}), ...(line ? { line } : {}) });
   const linhaDe = (trecho) => {
     if (!rawText) return undefined;
     const indice = rawText.indexOf(trecho);
@@ -182,7 +199,7 @@ export function validarManifesto(dados, { arquivo, rawText, estrito = false } = 
   const lista = Array.isArray(dados?.endpoints) ? dados.endpoints : null;
   if (!lista) {
     add("QAAPI-024", 'manifesto sem lista "endpoints"');
-    return { errors };
+    return { errors, warnings };
   }
   if (lista.length === 0) {
     add("QAAPI-024", "manifesto sem nenhum endpoint");
@@ -288,8 +305,17 @@ export function validarManifesto(dados, { arquivo, rawText, estrito = false } = 
           linha,
         );
       }
+
+      // QAAPI-036: justificativa escrita para quem le o codigo, nao para quem revisa.
+      if (!justificativaFraca(justificativa) && citaCodigoDoBackend(justificativa)) {
+        avisar(
+          "QAAPI-036",
+          `justificativa de ${chave} ${cat} cita nome de codigo ou jargao: descreva o fato observavel do endpoint (metodo, rota, o que entra, o que sai) para um QA conseguir conferir sem abrir o backend`,
+          linha,
+        );
+      }
     }
   }
 
-  return { errors };
+  return { errors, warnings };
 }

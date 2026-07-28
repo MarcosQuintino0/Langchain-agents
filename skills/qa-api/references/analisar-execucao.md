@@ -20,3 +20,22 @@ Usar esta referência ao receber report Cypress, JSON, logs ou pedido de diagnó
 6. Atribuir confiança `alta`, `média` ou `baixa` e indicar a evidência que aumentaria a confiança.
 
 Entregar resumo e problemas numerados com classificação, endpoint, evidência, causa provável, ação recomendada e necessidade de reexecução. Não modificar arquivos sem autorização.
+
+## Quando a conclusão for defeito do produto
+
+Este é o único momento em que `@bug` pode ser aplicada: só a execução confirma o que a leitura do
+backend levantou como suspeita.
+
+1. **Manter a assertion como está.** Ela descreve o contrato, e o contrato não mudou por causa do
+   defeito.
+2. **Marcar o `it` com `@bug`** e a linha `// bug:` dizendo o que o contrato exige e o que a API faz
+   hoje, conforme [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md).
+3. **Relatar o defeito** no fechamento, com endpoint, cenário e evidência.
+
+Um `it` que ficou verde porque a assertion foi rebaixada ao comportamento defeituoso é pior que o
+vermelho: ele registra o defeito como se fosse o contrato, e a próxima pessoa passa a tratar o erro
+como esperado.
+
+Encontrar defeito é entrega, não fracasso. Uma suíte verde que esconde defeito vale menos que uma
+suíte vermelha honesta — e a marcação é o que permite ao time distinguir, na execução seguinte, o
+vermelho já conhecido da regressão nova.

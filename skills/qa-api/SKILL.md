@@ -51,7 +51,7 @@ Entregar cobertura verificável de todos os endpoints do escopo. Usar o catálog
 - Exercitar a API por HTTP contra a aplicação configurada. Não gerar router harness, serviço em memória, repositório falso, pasta `doubles/` nem outra reconstrução do backend.
 - Se a aplicação não puder ser iniciada ou alcançada, ainda implementar testes sustentados pelo código quando possível, registrar `não executado` ou `impedida pelo ambiente` e explicar o bloqueio. Não substituir a API indisponível por uma API falsa.
 - Não acessar produção, não expor segredos e não alterar dados que o teste não criou ou não possa restaurar com segurança.
-- Manter a expectativa correta quando o produto apresentar defeito. Não enfraquecer a assertion para obter verde.
+- Manter a expectativa correta quando o produto apresentar defeito. Não enfraquecer a assertion para obter verde. **Encontrar defeito é entrega da skill, não fracasso**: marcar o `it` com `@bug` e relatar vale mais que uma suíte verde que esconde o problema.
 
 ## Concluir o trabalho
 

@@ -843,6 +843,7 @@ function validarGabarito(root, options, errors, warnings = []) {
     estrito: options.manifestStrict ?? false,
   });
   for (const erro of resultado.errors) errors.push(erro);
+  for (const aviso of resultado.warnings ?? []) warnings.push(aviso);
 
   // Dimensao de campo. Na fase de gabarito os specs ainda nao existem: sem eles, cobra
   // apenas formato das excecoes e declaracao da superficie de entrada — nunca a cobertura
@@ -1142,6 +1143,22 @@ export function validateSuite(directory, options = {}) {
           errors,
           "QAAPI-034",
           'tag dinamica nao resolvivel: "${...}" na tag exige um forEach sobre array literal no proprio spec, com titulo template resolvido; array importado, .filter() ou expressao nao permitem expandir a tag por caso',
+          relativePath,
+          entrada.linha,
+        );
+      }
+
+      // QAAPI-035: @bug sem a linha "// bug: ..." nao registra nada. A tag existe para separar
+      // "vermelho esperado" de "regressao nova"; sem dizer o que o contrato exige e o que a API
+      // faz, quem le seis meses depois nao consegue decidir se o defeito ainda existe.
+      const bugsJaApontados = new Set();
+      for (const entrada of extrairTags(source, relativePath)) {
+        if (!entrada.bug || entrada.motivoBug || bugsJaApontados.has(entrada.linha)) continue;
+        bugsJaApontados.add(entrada.linha);
+        addError(
+          errors,
+          "QAAPI-035",
+          '@bug exige a linha "// bug: <o que o contrato exige>; <o que a API faz hoje>" logo abaixo da linha de tags',
           relativePath,
           entrada.linha,
         );

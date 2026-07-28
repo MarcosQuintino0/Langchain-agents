@@ -54,6 +54,7 @@ O registro durável tem três pernas, e nenhuma delas é um documento em prosa:
 | --- | --- | --- |
 | `_support/cobertura.json` | gabarito canônico: as 12 categorias por endpoint e as exceções por campo | gate (`QAAPI-021/022/024/025`) |
 | Tags `@endpoint`/`@cat`/`@campo` | a prova: ligam cada `it` à célula que ele cobre | gate (`QAAPI-020`) |
+| Tag `@bug` | marca o vermelho **esperado**, por defeito confirmado do produto | gate (`QAAPI-035`) |
 | Relatório de `qa-cobertura.mjs` | a visão: declarada, exercitada, aprovada e lacuna | execução real + alertas de integridade |
 
 A matriz e o inventário são apresentados **no fechamento da resposta**, não persistidos como

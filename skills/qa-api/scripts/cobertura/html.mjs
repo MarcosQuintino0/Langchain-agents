@@ -232,6 +232,31 @@ export function gerarHtml(model) {
   if (resumo.tagsForaDoManifesto > 0) {
     caixas.push(["warn", "⚠", `<b>${resumo.tagsForaDoManifesto} tag(s) fora do manifesto</b> — possível tag errada ou manifesto desatualizado.`]);
   }
+  if (resumo.bugsConhecidos > 0) {
+    const naoEsperados = resumo.falhas - (resumo.bugsConhecidos - resumo.bugsVerdes);
+    caixas.push([
+      "warn",
+      "⚑",
+      `<b>${resumo.bugsConhecidos} teste(s) marcado(s) <code>@bug</code></b> — vermelho esperado por defeito confirmado do produto, nao por falha do teste. ` +
+        (naoEsperados > 0
+          ? `Restam <b>${naoEsperados}</b> falha(s) sem marcacao: triar como regressao.`
+          : "Nenhuma falha fora dessas."),
+    ]);
+  }
+  if (resumo.bugsVerdes > 0) {
+    caixas.push([
+      "crit",
+      "▲",
+      `<b>${resumo.bugsVerdes} teste(s) <code>@bug</code> passando</b> — contradicao: ou o defeito foi corrigido (remova a tag) ou a assertion foi rebaixada ao comportamento defeituoso. Decida caso a caso.`,
+    ]);
+  }
+  if (resumo.vermelhosSemBug > 0 && resumo.bugsConhecidos > 0) {
+    caixas.push([
+      "crit",
+      "▲",
+      `<b>${resumo.vermelhosSemBug} teste(s) vermelho(s) sem <code>@bug</code></b> — possivel regressao nova. Analise antes de marcar.`,
+    ]);
+  }
   const naoAplicaTestado = alertas.naoAplicaTestado?.length ?? 0;
   if (naoAplicaTestado > 0) {
     caixas.push(["warn", "⚠", `<b>${naoAplicaTestado} teste(s) em categoria declarada <code>naoAplica</code></b> — contradição: testou algo que o manifesto diz não se aplicar. Reconcilie o manifesto (mover a categoria para <code>cats</code>) ou remova o teste.`]);

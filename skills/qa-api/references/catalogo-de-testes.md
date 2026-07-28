@@ -59,6 +59,30 @@ Aplicar este catálogo inteiro a cada endpoint inventariado. O catálogo define 
   — a reconciliação continua dispensando `CAT-02` e `CAT-04` em todos os campos. Na dúvida, usar
   `completa`: ela cobra mais prova, nunca menos.
 - **Desconhecimento não fecha categoria.** Justificativa como "sem enum/formato declarado", "a entidade não declara limite" ou "a regra vive na dependência compilada" descreve o limite de quem investigou, não a inexistência da capacidade: sustenta `pendente` ou `bloqueada`, nunca `não se aplica` (`QAAPI-026`). A diferença aparece no relatório — `não se aplica` lê-se como "conferido, nada a fazer"; `bloqueada` lê-se como "não foi possível verificar".
+- **Escrever a justificativa para quem revisa, não para quem codou.** A justificativa existe para
+  **outra pessoa conferir** — é o que a auditoria de cobertura confronta com o backend. Se só quem
+  abriu a classe consegue dizer se ela é verdadeira, ela não cumpre a função.
+
+    Escrever em frase completa, apoiada num fato observável do **contrato**: método, rota, o que
+    entra, o que sai. Não usar nome de classe, método ou variável do backend (`QAAPI-036`).
+
+    Fórmula: *[fato do endpoint] → [por isso não há o que testar] → [onde está coberto, se mudou de
+    lugar]*.
+
+    | Ruim | Bom |
+    | --- | --- |
+    | `sem corpo; nao ha campo com enum/formato restrito` | "A requisição não envia dados, então não existe campo com tipo ou formato para violar." |
+    | `consulta pura sem regra (ChannelService sem logica propria)` | "A resposta devolve os dados exatamente como estão gravados: não há cálculo, verificação de duplicidade nem mudança de status." |
+    | `fronteiras de pagina pertencem a CAT-10` | "Nenhum campo de entrada tem limite de tamanho. O limite de itens por página é testado em CAT-10 (paginação)." |
+    | `listagem geral nao enderreca recurso por identificador` | "A listagem devolve todos os registros e nunca busca um item pelo ID — não há como pedir algo que não existe." |
+
+    Teste antes de gravar: **um QA que nunca abriu o código do backend consegue dizer se essa frase é
+    verdadeira ou falsa?** Se não consegue, reescrever.
+
+    Simples não é vago. "Este endpoint não precisa disso" é legível e inútil — e esconde
+    desconhecimento, que é o que a `QAAPI-026` barra. A frase precisa afirmar um fato específico e
+    conferível.
+
 - Usar `bloqueada` quando a categoria se aplica, mas um impedimento objetivo impede analisar ou implementar o alvo. Se falta ambiente, credencial ou massa apenas para executar um teste já implementado, registrar o impedimento na execução, não na cobertura.
 - Manter `pendente` quando ainda faltar leitura, decisão ou implementação. Durante o planejamento, todo subcaso aplicável começa pendente.
 - Marcar `coberta` somente depois de existir teste ativo, não vazio e não ignorado, ligado ao subcaso exato e implementado para executar a ação correta, consumir a resposta real e aplicar oráculo suficiente. Reservar o alcance efetivo dessas etapas para a conclusão `exercitada`; referenciar arquivo e título do teste e registrar a execução separadamente.

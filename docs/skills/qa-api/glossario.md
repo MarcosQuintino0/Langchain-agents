@@ -32,3 +32,5 @@ veja o [Glossário](../../glossario.md).
 | Tag dinâmica | Linha de tag com `${...}` dentro de um loop data-driven, resolvida caso a caso pelo tooling. |
 | Lista literal | Array escrito no próprio spec, sem import ou expressão — a única forma que o resolvedor aceita. |
 | Cleanup | Remoção da massa criada ou restauração do estado alterado pelo teste. |
+| Defeito confirmado | Divergência entre contrato e produto comprovada por execução — não por leitura do código. Marcada com `@bug` no `it`. |
+| Vermelho esperado | Teste que falha por defeito confirmado do produto, e não por falha do teste. Sem a marcação, é indistinguível de uma regressão nova. |

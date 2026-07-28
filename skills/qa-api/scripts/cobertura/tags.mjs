@@ -2,6 +2,10 @@
 //   // @endpoint POST /recursos  @cat CAT-01  @alvo criacao-persistida
 //   // @endpoint POST /recursos  @cat CAT-04  @campo titulo  @alvo probe-comprimento
 //
+// A tag @bug marca um it vermelho por defeito CONFIRMADO do produto (nunca suspeita): ela
+// separa "vermelho esperado" de "regressao nova", que hoje sao indistinguiveis no codigo.
+// A descricao vive na linha // bug: logo abaixo da linha de tags.
+//
 // A tag @campo e a PROVA da cobertura por campo: um gate estatico nao consegue deduzir do
 // corpo do teste qual campo foi exercitado, entao o autor carimba e o cruzamento com o
 // schema (denominador) vira aritmetica verificavel. Aceita mais de um campo separado por
@@ -87,12 +91,15 @@ export function parseTagString(texto) {
   }
   const endpoint = endpointMatch ? endpointMatch[1].trim() : null;
   const alvo = alvoMatch ? alvoMatch[1] : null;
+  // @bug e um marcador sem valor: o motivo vai na linha "// bug:" seguinte, onde cabe prosa.
+  const bug = /@bug\b/.test(texto);
   return {
     endpoint,
     cats,
     catsInvalidas,
     campos,
     alvo,
+    bug,
     temTag: endpoint !== null || cats.length > 0 || campos.length > 0,
   };
 }
@@ -106,8 +113,12 @@ function lerTagAcima(linhas, linhaDoIt) {
     if (bruto === "") continue;
     if (!bruto.startsWith("//")) break;
     const conteudo = bruto.replace(/^\/\/+\s?/, "");
-    if (/@endpoint|@cat|@campo|@alvo/.test(conteudo)) {
-      return { ...parseTagString(conteudo), textoBruto: conteudo };
+    if (/@endpoint|@cat|@campo|@alvo|@bug/.test(conteudo)) {
+      return {
+        ...parseTagString(conteudo),
+        textoBruto: conteudo,
+        motivoBug: lerMotivoBug(linhas, indice),
+      };
     }
   }
   return {
@@ -116,9 +127,26 @@ function lerTagAcima(linhas, linhaDoIt) {
     catsInvalidas: [],
     campos: [],
     alvo: null,
+    bug: false,
+    motivoBug: null,
     temTag: false,
     textoBruto: undefined,
   };
+}
+
+// Le a descricao do defeito na linha "// bug: ..." imediatamente abaixo da linha de tags.
+// Fica separada da linha de tags porque e prosa: o que o contrato exige e o que a API faz.
+function lerMotivoBug(linhas, linhaDaTag) {
+  for (let indice = linhaDaTag + 1; indice < linhas.length; indice += 1) {
+    const bruto = linhas[indice].trim();
+    if (bruto === "") continue;
+    if (!bruto.startsWith("//")) return null;
+    const conteudo = bruto.replace(/^\/\/+\s?/, "");
+    const motivo = /^bug:\s*(.+)$/i.exec(conteudo);
+    if (motivo) return motivo[1].trim();
+    if (/@endpoint|@cat|@campo|@alvo|@bug/.test(conteudo)) return null;
+  }
+  return null;
 }
 
 // Extrai uma entrada por it REAL (nao comentado, nao dentro de string) no source.
@@ -156,6 +184,8 @@ export function extrairTags(source, arquivo = "") {
       cats: tag.cats,
       campos: tag.campos ?? [],
       alvo: tag.alvo,
+      bug: tag.bug === true,
+      motivoBug: tag.motivoBug ?? null,
       semTag: !tag.temTag,
     };
     const tagDinamica = typeof tag.textoBruto === "string" && tag.textoBruto.includes("${");
@@ -185,6 +215,8 @@ export function extrairTags(source, arquivo = "") {
           cats: tagDoCaso.cats,
           campos: tagDoCaso.campos ?? [],
           alvo: tagDoCaso.alvo,
+          bug: tagDoCaso.bug === true,
+          motivoBug: tag.motivoBug ?? null,
           semTag: !tagDoCaso.temTag,
           titulo: titulos[indice],
           tituloTemplate: titulo,
