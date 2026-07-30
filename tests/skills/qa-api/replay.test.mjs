@@ -1120,3 +1120,150 @@ test("o preparo exige reports/ ignorado e oferece os atalhos do FailLens", () =>
   assert.match(preparo, /"qa:faillens": "node \.agents\/skills\/qa-api\/scripts\/qa-replay\.mjs run --open"/);
   assert.match(preparo, /"qa:faillens:open"/);
 });
+
+// ---------------------------------------------------------------------------
+// Resolução do support do projeto
+//
+// A instrumentação troca o `supportFile` pelo arquivo gerado, que carrega o do
+// projeto antes de instalar os hooks. Errar essa resolução não dá erro: o
+// support do projeto some da execução, todo comando customizado deixa de
+// existir e a suíte inteira fica vermelha por um motivo que não tem nada a ver
+// com a API. É a falha mais cara possível numa ferramenta de evidência — o QA
+// leva o print achando que provou um defeito.
+// ---------------------------------------------------------------------------
+
+async function projetoCypress({ configFile = "cypress.config.js", config, supports = [] }) {
+  const { mkdtemp, writeFile, mkdir } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const raiz = await mkdtemp(join(tmpdir(), "faillens-support-"));
+  await mkdir(join(raiz, "cypress", "support"), { recursive: true });
+  await writeFile(
+    join(raiz, "package.json"),
+    JSON.stringify({ name: "projeto", devDependencies: { cypress: "^13" } }),
+    "utf8",
+  );
+  await writeFile(join(raiz, configFile), config, "utf8");
+  for (const support of supports) {
+    await writeFile(join(raiz, support), "// support do projeto\n", "utf8");
+  }
+  return raiz;
+}
+
+async function instrumentar(raiz) {
+  const importar = (caminho) =>
+    import(`file://${join(faillensRoot, caminho).replaceAll("\\", "/")}`).then(
+      (modulo) => modulo.default ?? modulo,
+    );
+  const { detectCypress } = await importar("dist/cli/detectCypress.js");
+  const { createInstrumentedConfig } = await importar("dist/cypress/createInstrumentedConfig.js");
+  const { loadFailLensConfig } = await importar("dist/cli/config.js");
+
+  const config = await loadFailLensConfig(raiz);
+  const projeto = await detectCypress(raiz, config.cypressConfigFile);
+  const gerado = await createInstrumentedConfig(projeto, config);
+  return { projeto, suporteGerado: readFileSync(gerado.supportPath, "utf8") };
+}
+
+function carregaDoProjeto(suporteGerado, raiz) {
+  // O support gerado também requer os módulos do FailLens, que moram numa pasta
+  // chamada `cypress/support`. Comparar pela raiz do projeto é o que distingue.
+  return suporteGerado.split("\n").some((linha) => {
+    const normalizada = linha.replaceAll("\\\\", "/");
+    return normalizada.startsWith("require(") && normalizada.includes(raiz.replaceAll("\\", "/"));
+  });
+}
+
+test("o support declarado pelo projeto é carregado, seja qual for o caminho", async () => {
+  // O padrão do Cypress é `cypress/support/e2e.js`, mas nada obriga o projeto a
+  // usá-lo. Procurar por nome fixo funcionava só nos projetos que a própria
+  // skill gera — em TypeScript, ou com caminho próprio, o arquivo era descartado
+  // em silêncio.
+  const casos = [
+    { rotulo: "caminho próprio", supportFile: "cypress/support/api.js" },
+    { rotulo: "TypeScript", supportFile: "cypress/support/e2e.ts" },
+    { rotulo: "herança do Cypress 9", supportFile: "cypress/support/index.js" },
+  ];
+
+  for (const caso of casos) {
+    const raiz = await projetoCypress({
+      config: `module.exports = { e2e: { supportFile: ${JSON.stringify(caso.supportFile)} } };`,
+      supports: [caso.supportFile],
+    });
+    const { projeto, suporteGerado } = await instrumentar(raiz);
+
+    assert.equal(projeto.supportOrigem, "config", `${caso.rotulo}: origem errada`);
+    assert.ok(
+      suporteGerado.includes(basename(caso.supportFile)),
+      `${caso.rotulo}: o support do projeto ficou de fora da execução`,
+    );
+    // E os hooks continuam entrando: resolver o support não pode custar a captura.
+    assert.match(suporteGerado, /installFailLensHooks\(\);/);
+    assert.match(suporteGerado, /installAutoCapture\(\);/);
+  }
+});
+
+test("sem declaração, a convenção do Cypress vale inteira — inclusive .ts", async () => {
+  const raiz = await projetoCypress({
+    config: "module.exports = { e2e: { specPattern: \"cypress/e2e/**/*.cy.ts\" } };",
+    supports: ["cypress/support/e2e.ts"],
+  });
+  const { projeto, suporteGerado } = await instrumentar(raiz);
+
+  assert.equal(projeto.supportOrigem, "convencao");
+  assert.ok(carregaDoProjeto(suporteGerado, raiz), "o support na convenção não foi carregado");
+  assert.equal(projeto.supportAviso, undefined, "avisou onde a resolução foi certeira");
+});
+
+test("supportFile false é decisão do projeto, não lacuna a preencher", async () => {
+  const raiz = await projetoCypress({
+    config: "module.exports = { e2e: { supportFile: false } };",
+    // O arquivo da convenção existe e mesmo assim não pode ser carregado: o
+    // projeto declarou que não quer support.
+    supports: ["cypress/support/e2e.js"],
+  });
+  const { projeto, suporteGerado } = await instrumentar(raiz);
+
+  assert.equal(projeto.supportOrigem, "desabilitado");
+  assert.ok(!carregaDoProjeto(suporteGerado, raiz), "carregou support que o projeto desligou");
+  assert.match(suporteGerado, /installAutoCapture\(\);/, "a captura precisa continuar de pé");
+});
+
+test("support declarado e inexistente avisa em vez de carregar outro arquivo", async () => {
+  const raiz = await projetoCypress({
+    config: 'module.exports = { e2e: { supportFile: "cypress/support/sumiu.js" } };',
+    supports: ["cypress/support/e2e.js"],
+  });
+  const { projeto, suporteGerado } = await instrumentar(raiz);
+
+  // Cair na convenção aqui rodaria a suíte com um support que o projeto não usa
+  // — trocar um erro claro por um comportamento silenciosamente diferente.
+  assert.equal(projeto.supportOrigem, "declarado-ausente");
+  assert.ok(!carregaDoProjeto(suporteGerado, raiz), "substituiu o support declarado por outro");
+  assert.match(projeto.supportAviso, /sumiu\.js/);
+});
+
+test("config que este Node não consegue ler cai na convenção e diz que caiu", async () => {
+  // Config em TypeScript ou ESM fora do alcance deste Node, ou que depende de
+  // variável de ambiente ausente. O Cypress ainda o carrega; nós não.
+  const raiz = await projetoCypress({
+    config: 'throw new Error("Variável obrigatória ausente: API_BASE_URL");',
+    supports: ["cypress/support/e2e.js"],
+  });
+  const { projeto, suporteGerado } = await instrumentar(raiz);
+
+  assert.equal(projeto.supportOrigem, "convencao");
+  assert.ok(carregaDoProjeto(suporteGerado, raiz), "não caiu na convenção");
+  // O aviso existe porque este é o único caminho em que a resolução é palpite.
+  assert.match(projeto.supportAviso, /convenção do Cypress/);
+});
+
+test("o aviso de support chega ao QA antes da execução, não no log do Cypress", async () => {
+  const raiz = await projetoCypress({
+    config: 'module.exports = { e2e: { supportFile: "cypress/support/sumiu.js" } };',
+  });
+  // Sem Cypress instalado o run falha logo depois; o que está sob teste é o
+  // aviso ter saído antes disso.
+  const resultado = spawnSync(process.execPath, [wrapper, "run"], { cwd: raiz, encoding: "utf8" });
+  assert.match(resultado.stderr, /ATENCAO/);
+  assert.match(resultado.stderr, /sumiu\.js/);
+});

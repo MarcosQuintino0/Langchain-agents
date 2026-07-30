@@ -41,6 +41,11 @@ async function runCommand(forwardedArgs = [], projectRoot = process.cwd(), optio
     console.log("[FailLens] Detectando o projeto Cypress…");
     const config = await (0, config_1.loadFailLensConfig)(projectRoot);
     const project = await (0, detectCypress_1.detectCypress)(projectRoot, config.cypressConfigFile);
+    // Suíte inteira vermelha por falta do support do projeto se parece com API
+    // quebrada. Quando a resolução não foi certeira, dizer isso antes da execução
+    // é o que separa os dois diagnósticos.
+    if (project.supportAviso)
+        console.error(`[FailLens] ATENCAO: ${project.supportAviso}`);
     const generated = await (0, createInstrumentedConfig_1.createInstrumentedConfig)(project, config);
     const cypressBin = resolveCypressBin(project.projectRoot);
     console.log(`[FailLens] Executando Cypress com ${node_path_1.default.relative(project.projectRoot, generated.configPath)}…`);

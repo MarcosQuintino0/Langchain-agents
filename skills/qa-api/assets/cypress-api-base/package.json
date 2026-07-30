@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.19"
   },
   "scripts": {
     "cy:open": "cypress open --e2e",
@@ -16,7 +16,10 @@
     "format:check": "prettier . --check",
     "qa:check": "npm run format:check && npm run lint && npm run test:api",
     "qa:reindex:check": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --check",
-    "qa:reindex": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>"
+    "qa:reindex": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>",
+    "qa:cobertura": "node .agents/skills/qa-api/scripts/qa-cobertura.mjs cypress/e2e/apis",
+    "qa:faillens": "node .agents/skills/qa-api/scripts/qa-replay.mjs run --open",
+    "qa:faillens:open": "node .agents/skills/qa-api/scripts/qa-replay.mjs open"
   },
   "devDependencies": {
     "@eslint/js": "^9.32.0",

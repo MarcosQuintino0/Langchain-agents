@@ -1,4 +1,11 @@
 node_modules
+
+# A skill sincronizada e o estado derivado não são código do consumidor. O
+# sincronizador confere o hash da cópia: um "prettier . --write" distraído
+# reformata a skill inteira e a acusa como adulterada na atualização seguinte.
+.agents/skills/
+.agents/state/
+
 cypress/downloads
 cypress/screenshots
 cypress/videos

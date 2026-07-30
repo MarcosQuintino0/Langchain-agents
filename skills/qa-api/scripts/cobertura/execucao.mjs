@@ -7,22 +7,55 @@
 
 import { readFileSync } from "node:fs";
 
+// O reporter JSON de fabrica do Mocha/Cypress NAO carimba estado em cada teste: ele
+// repete os mesmos objetos em listas separadas ("passes", "failures", "pending") e o
+// objeto em si so tem titulo, duracao e err. Sem esta leitura, todo teste virava
+// "unknown" e o relatorio saia com "aprovadas: 0" e "falhas: 0" — numa suite verde
+// com defeito real dentro. Errado para os dois lados, e sem aviso nenhum: a unica
+// pista era o zero teimoso. Mochawesome carimba, e por isso o furo passou tanto tempo.
+//
+// A pertinencia e por IDENTIDADE do objeto, nao por titulo: dois "it" homonimos em
+// describes diferentes casariam por texto e um herdaria o estado do outro.
+const LISTAS_DE_ESTADO = { passes: "passed", failures: "failed", pending: "pending" };
+
+function mapearEstadoPorLista(node, estados, visitados) {
+  if (!node || typeof node !== "object" || visitados.has(node)) return;
+  visitados.add(node);
+
+  if (!Array.isArray(node)) {
+    for (const [lista, state] of Object.entries(LISTAS_DE_ESTADO)) {
+      if (!Array.isArray(node[lista])) continue;
+      for (const teste of node[lista]) {
+        // Falha vence: um teste que aparece em "failures" e tambem em outra lista
+        // (retry, por exemplo) nao pode ficar verde.
+        if (teste && typeof teste === "object" && estados.get(teste) !== "failed") {
+          estados.set(teste, state);
+        }
+      }
+    }
+  }
+
+  for (const valor of Object.values(node)) mapearEstadoPorLista(valor, estados, visitados);
+}
+
 // Percorre recursivamente qualquer estrutura de report e coleta nós que sejam testes.
-function coletarTestes(node, acumulador) {
+function coletarTestes(node, acumulador, estados) {
   if (Array.isArray(node)) {
-    for (const item of node) coletarTestes(item, acumulador);
+    for (const item of node) coletarTestes(item, acumulador, estados);
     return;
   }
   if (!node || typeof node !== "object") return;
 
   const temTitulo = typeof node.title === "string";
   const ehContainer = Array.isArray(node.tests) || Array.isArray(node.suites);
+  const porLista = estados.get(node);
   const temEstado =
     "state" in node ||
     "pass" in node ||
     "fail" in node ||
     "pending" in node ||
-    "fullTitle" in node;
+    "fullTitle" in node ||
+    porLista !== undefined;
 
   if (temTitulo && temEstado && !ehContainer) {
     const state =
@@ -34,7 +67,7 @@ function coletarTestes(node, acumulador) {
             ? "failed"
             : node.pending === true
               ? "pending"
-              : "unknown";
+              : (porLista ?? "unknown");
     acumulador.push({
       title: node.title,
       fullTitle: typeof node.fullTitle === "string" ? node.fullTitle : node.title,
@@ -44,7 +77,7 @@ function coletarTestes(node, acumulador) {
   }
 
   for (const valor of Object.values(node)) {
-    if (valor && typeof valor === "object") coletarTestes(valor, acumulador);
+    if (valor && typeof valor === "object") coletarTestes(valor, acumulador, estados);
   }
 }
 
@@ -56,8 +89,10 @@ export function lerReport(reportPath) {
   } catch {
     return { testes: [] };
   }
+  const estados = new Map();
+  mapearEstadoPorLista(dados, estados, new Set());
   const bruto = [];
-  coletarTestes(dados, bruto);
+  coletarTestes(dados, bruto, estados);
 
   const rank = (state) =>
     state === "failed" ? 3 : state === "passed" ? 2 : state === "pending" ? 1 : 0;

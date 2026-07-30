@@ -38,6 +38,11 @@ export default [
   {
     ignores: [
       "node_modules/",
+      // A skill sincronizada não é código do consumidor: lintá-la produz ruído
+      // sobre arquivo que ninguém ali pode corrigir, e o autofix adultera a
+      // cópia cujo hash o sincronizador confere.
+      ".agents/skills/",
+      ".agents/state/",
       "cypress/downloads/",
       "cypress/screenshots/",
       "cypress/videos/",

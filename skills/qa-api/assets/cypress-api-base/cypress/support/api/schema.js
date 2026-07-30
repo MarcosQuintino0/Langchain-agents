@@ -2,7 +2,11 @@
 import Ajv from "ajv";
 import addFormats from "ajv-formats";
 
-const ajv = new Ajv({ allErrors: true, strict: true });
+// strict: true pega schema mal escrito (chave desconhecida, formato inexistente) e vale a
+// pena. allowUnionTypes é a exceção necessária: API que aceita um campo de mais de um tipo
+// existe, e o schema fiel a ela declara `"type": ["string", "null"]` — sem esta linha o AJV
+// recusa o schema CORRETO, e o caminho fácil vira afrouxar o contrato para o teste passar.
+const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
 addFormats(ajv);
 const validadores = new Map();
 

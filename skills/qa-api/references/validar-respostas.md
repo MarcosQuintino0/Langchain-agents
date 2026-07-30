@@ -111,6 +111,12 @@ O schema não substitui comparação entre entrada e resposta, ownership, ordena
 transições ou persistência. Derivar o schema de DTO, serializer, OpenAPI ou outra fonte normativa;
 não transformar uma única resposta observada em contrato.
 
+- **AJV em `strict: true` recusa schema válido em dois casos.** `"type": ["string", "null"]` exige
+  `allowUnionTypes: true` na construção do validador — o asset já traz —, e `required` citando
+  campo sem entrada correspondente em `properties` é recusado mesmo quando a intenção é só exigir
+  presença. Os dois erram na direção perigosa: o schema fiel ao contrato é rejeitado, e o caminho
+  fácil vira afrouxar o contrato até o AJV aceitar. Corrigir a configuração ou declarar a
+  propriedade; nunca apagar a união de tipos que o produto realmente tem.
 - Não fechar com `additionalProperties: false` sem evidência de contrato fechado.
 - Não validar body em resposta `204`.
 - Para download ou stream, validar bytes, tamanho, tipo e headers em vez de JSON Schema.

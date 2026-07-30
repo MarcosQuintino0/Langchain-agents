@@ -216,7 +216,14 @@ Condições que o resolvedor exige (e o gate reprova quando faltam, `QAAPI-034`)
   spread não são legíveis estaticamente e invalidam o bloco;
 - o título do `it` é template e resolve único por caso — é ele que casa com o `report.json`;
 - a interpolação usa identificador simples ou acesso pontilhado (`${campo}`, `${caso.rota}`) — sem
-  expressões.
+  expressões: um ternário no título (`${vazio ? "nulo" : "vazio"}`) não resolve. Pôr o texto pronto
+  como campo do caso resolve, e ainda deixa o título legível na lista.
+
+**Valor de função dentro do caso invalida o bloco inteiro.** Um `{ descricao: "x", construir: () => …
+}` faz o array deixar de ser lido como literal, e aí título e tag param de resolver juntos. O
+sintoma engana: o gate aponta `QAAPI-034` na **tag**, quando a causa costuma estar no **título** ou
+na função escondida na lista. Manter na lista só dado — texto, número, booleano, `null`, objeto e
+array desses — e deixar a construção da massa para o corpo do `it`.
 
 Em **qualquer** loop data-driven, cada caso declara a entrada que exercita, a expectativa própria e
 texto suficiente para formar título único — vale tanto para varredura por campo quanto para

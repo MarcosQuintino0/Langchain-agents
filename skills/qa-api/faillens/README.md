@@ -93,6 +93,32 @@ Este pacote é **JavaScript já compilado**: o projeto TypeScript de origem não
 fork. Os `.map` e `.d.ts` foram removidos porque apontariam para fontes inexistentes.
 Alterações são feitas diretamente em `dist/`.
 
+### Como o support do projeto é resolvido
+
+A instrumentação substitui o `supportFile` pelo arquivo gerado, e o gerado carrega o support do
+projeto **antes** de instalar os hooks. Errar essa resolução não produz erro nenhum: o support
+do projeto some da execução, todo comando customizado deixa de existir e a suíte inteira fica
+vermelha por um motivo que não tem nada a ver com a API — o pior desfecho possível numa
+ferramenta cuja saída é evidência de defeito.
+
+Por isso a fonte é o config do projeto, e a ordem é (`dist/cli/detectCypress.js`):
+
+1. **`e2e.supportFile` declarado** — vale como está, resolvido a partir da raiz do projeto.
+   `false` é decisão explícita: nada é carregado.
+2. **Declarado mas inexistente** — nada é carregado e o `run` avisa. Cair na convenção aqui
+   rodaria a suíte com um arquivo que o projeto não usa: trocar um erro claro por um
+   comportamento silenciosamente diferente.
+3. **Sem declaração** — a convenção do próprio Cypress, `cypress/support/e2e.{js,jsx,ts,tsx}`,
+   com `index.*` herdado da versão 9.
+4. **Config ilegível neste Node** (TypeScript ou ESM fora do alcance da versão instalada,
+   variável de ambiente ausente) — convenção, com aviso. É o único caminho em que a resolução é
+   palpite, e o aviso existe para o QA ter o fio da meada se a suíte explodir.
+
+Ler o `supportFile` exige **exigir o `cypress.config.js` do projeto no processo do CLI**. O
+config gerado já o exige de qualquer forma, num processo à parte, então efeito colateral
+idempotente (um `dotenv.config()`, por exemplo) acontece duas vezes sem consequência. Qualquer
+falha nessa leitura é capturada e vira o caso 4 — o CLI nunca quebra por causa do config alheio.
+
 ### Print da dupla request/resposta
 
 O botão **Copiar print** rasteriza os dois painéis e põe um PNG no clipboard. A técnica é

@@ -266,6 +266,55 @@ it("cria no limite e persiste", () => { cy.wrap(1).should("equal", 1); });
   assert.equal(model.resumo.aprovadas, 0, "nada aprovado enquanto houver falha na categoria");
 });
 
+test("reporter json de fábrica do Cypress: estado vem da lista, não de um campo", (context) => {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(
+    root,
+    "crud.cy.js",
+    `// @endpoint POST /p  @cat CAT-01
+it("deve criar e persistir", () => {});
+// @endpoint POST /p  @cat CAT-02
+it("deve rejeitar campo obrigatório ausente", () => {});
+`,
+  );
+  write(
+    root,
+    "_support/cobertura.json",
+    JSON.stringify({ recurso: "p", endpoints: [{ endpoint: "POST /p", cats: ["CAT-01", "CAT-02"] }] }),
+  );
+
+  // Forma REAL do reporter `json` que vem no Cypress: nenhum teste carrega
+  // state/pass/fail; a informação está em qual lista ele aparece, e o mesmo
+  // objeto é repetido em `tests` e em `passes`/`failures`. Sem ler as listas, o
+  // relatório saía com "aprovadas: 0" e "falhas: 0" numa suíte que rodou de
+  // verdade — errado para os dois lados e sem nenhum aviso.
+  const passou = { title: "deve criar e persistir", fullTitle: "deve criar e persistir", duration: 12, err: {} };
+  const falhou = {
+    title: "deve rejeitar campo obrigatório ausente",
+    fullTitle: "deve rejeitar campo obrigatório ausente",
+    duration: 8,
+    err: { message: "esperava 422" },
+  };
+  write(
+    root,
+    "report.json",
+    JSON.stringify({
+      stats: { suites: 1, tests: 2, passes: 1, failures: 1, pending: 0 },
+      tests: [passou, falhou],
+      pending: [],
+      failures: [falhou],
+      passes: [passou],
+    }),
+  );
+
+  const model = analisar(root, { reportPath: join(root, "report.json") });
+  assert.equal(celula(model, "POST /p", "CAT-01").estado, "aprovada", "o que passou ficou sem crédito");
+  assert.equal(celula(model, "POST /p", "CAT-02").estado, "falhou", "a falha real sumiu do relatório");
+  assert.equal(model.resumo.aprovadas, 1);
+  assert.equal(model.resumo.falhas, 1);
+});
+
 test("casamento de título é exato: 'criar usuario' não é aprovado por 'criar usuario admin'", (context) => {
   const root = createTemporarySuite();
   context.after(() => rmSync(root, { recursive: true, force: true }));

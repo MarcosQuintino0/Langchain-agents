@@ -5,6 +5,16 @@ node_modules/
 # Não versionar: é derivado e específico da máquina/execução.
 .agents/state/
 
+# Relatório do FailLens. Guarda payloads reais de request e resposta — inclusive o corpo do
+# login, com credencial em texto claro, porque é isso que torna o replay fiel.
+reports/
+
+# Variáveis locais: token, senha e URL do ambiente de teste. O .env.example fica versionado
+# no lugar delas, com os nomes e nenhum valor.
+.env
+.env.*
+!.env.example
+
 # Artefatos de execução do Cypress
 cypress/videos/
 cypress/screenshots/
