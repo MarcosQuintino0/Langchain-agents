@@ -20,6 +20,7 @@ Entregar cobertura verificável de todos os endpoints do escopo. Usar o catálog
 - **Preparar um projeto**: ler [preparar-projeto.md](references/preparar-projeto.md). Se o preparo incluir testes, seguir também o fluxo de criação e usar os assets somente quando o projeto não possuir padrão equivalente.
 - **Revisar cobertura ou corrigir testes**: ler, nesta ordem, [descobrir-backend.md](references/descobrir-backend.md), [catalogo-de-testes.md](references/catalogo-de-testes.md), [validar-respostas.md](references/validar-respostas.md), [criar-testes.md](references/criar-testes.md), [revisar-testes.md](references/revisar-testes.md), [padroes-de-codigo-cypress.md](references/padroes-de-codigo-cypress.md) e [organizar-codigo.md](references/organizar-codigo.md). Em revisão explicitamente restrita a estilo ou a uma execução, não emitir parecer de cobertura nem declaração de completude sem carregar o fluxo integral. Para uma auditoria semântica independente — verificar se as justificativas de `naoAplica` se sustentam e se os oráculos das células verdes realmente provam o alvo —, usar [auditar-cobertura.md](references/auditar-cobertura.md) quando o custo se justificar (API crítica, antes de release).
 - **Analisar uma execução**: ler [analisar-execucao.md](references/analisar-execucao.md). Não editar arquivos sem pedido de correção.
+- **QA pediu evidência de uma falha para o desenvolvedor**: ler [reproduzir-falha.md](references/reproduzir-falha.md). Quem reproduz é o QA, na tela do FailLens; a IA apenas entrega o comando. Não usar o replay como argumento de cobertura.
 
 ## Fluxo obrigatório para criar testes
 
@@ -51,7 +52,7 @@ Entregar cobertura verificável de todos os endpoints do escopo. Usar o catálog
 - Exercitar a API por HTTP contra a aplicação configurada. Não gerar router harness, serviço em memória, repositório falso, pasta `doubles/` nem outra reconstrução do backend.
 - Se a aplicação não puder ser iniciada ou alcançada, ainda implementar testes sustentados pelo código quando possível, registrar `não executado` ou `impedida pelo ambiente` e explicar o bloqueio. Não substituir a API indisponível por uma API falsa.
 - Não acessar produção, não expor segredos e não alterar dados que o teste não criou ou não possa restaurar com segurança.
-- Manter a expectativa correta quando o produto apresentar defeito. Não enfraquecer a assertion para obter verde. **Encontrar defeito é entrega da skill, não fracasso**: marcar o `it` com `@bug` e relatar vale mais que uma suíte verde que esconde o problema.
+- Manter a expectativa correta quando o produto apresentar defeito. Não enfraquecer a assertion para obter verde. **Encontrar defeito é entrega da skill, não fracasso**: marcar o `it` com `@bug` e relatar vale mais que uma suíte verde que esconde o problema. Todo `@bug` deve vir acompanhado do caminho para a evidência reproduzível, e não apenas da mensagem de erro do Cypress.
 
 ## Concluir o trabalho
 
@@ -64,5 +65,5 @@ Entregar cobertura verificável de todos os endpoints do escopo. Usar o catálog
 7. Confirmar que fluxos complexos usam AAA intencional e que títulos, ações e assertions sustentam cada vínculo da matriz.
 8. Confirmar que imports estão resolvidos, requests passam pelo client compartilhado, rotas estão centralizadas, helpers executam cleanup real, não há exports ou aliases sem consumidor e módulos não misturam requests, factories e assertions.
 9. Quando a arquitetura-base for usada, informar o comando e o resultado de `validar-suite-gerada.mjs` e o caminho do relatório de cobertura gerado por `qa-cobertura.mjs`.
-10. Informar separadamente cobertura e execução: comandos, resultados, arquivos alterados, endpoints cobertos, camadas exercitadas, bloqueios e pendências.
+10. Informar separadamente cobertura e execução: comandos, resultados, arquivos alterados, endpoints cobertos, camadas exercitadas, bloqueios e pendências. Havendo teste falhando, informar também quantos testes quebraram e entregar ao QA o comando `node <skill>/scripts/qa-replay.mjs run --open --spec "<escopo>"`, que reexecuta o escopo escolhido com captura e abre o FailLens no fim — ver [reproduzir-falha.md](references/reproduzir-falha.md). Quem reproduz a falha é o QA; a IA não abre a tela nem reenvia request.
 11. Usar três conclusões cumulativas: **cobertura implementada completa** exige todos os alvos aplicáveis cobertos na camada-alvo e nenhum item pendente ou bloqueado; **cobertura exercitada completa** exige cobertura implementada completa e ação e oráculo de cada linha coberta alcançados; **suíte aprovada** exige cobertura exercitada completa e todas essas linhas aprovadas. Falha confirmada do produto pode deixar a linha exercitada, nunca aprovada; relatar o defeito sem enfraquecer a expectativa.

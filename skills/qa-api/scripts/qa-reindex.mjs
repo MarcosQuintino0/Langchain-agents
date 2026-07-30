@@ -432,12 +432,23 @@ function validateLock(lock, manifest) {
   }
 }
 
-export function stateIsIgnored(projectRoot) {
-  const tracked = runCommand("git", ["ls-files", "--", toPosix(STATE_DIR)], projectRoot);
+// Delegamos ao Git em vez de interpretar o .gitignore: negação, arquivo aninhado
+// e configuração global são casos que uma leitura ingênua do arquivo erraria.
+// Rastreado já conta como não ignorado — o Git continua versionando arquivo que
+// entrou no índice antes da regra existir.
+export function caminhoIgnoradoPeloGit(projectRoot, caminhoRelativo) {
+  const alvo = toPosix(caminhoRelativo);
+  const tracked = runCommand("git", ["ls-files", "--", alvo], projectRoot);
   if (tracked.error || tracked.status !== 0 || String(tracked.stdout ?? "").trim()) return false;
-  const probe = `${toPosix(STATE_DIR)}/.qa-state-policy-probe`;
+  // Sonda: check-ignore precisa de um caminho de arquivo, e a pasta pode ainda
+  // não existir na primeira execução.
+  const probe = `${alvo}/.qa-state-policy-probe`;
   const ignored = runCommand("git", ["check-ignore", "-q", "--no-index", "--", probe], projectRoot);
   return !ignored.error && ignored.status === 0;
+}
+
+export function stateIsIgnored(projectRoot) {
+  return caminhoIgnoradoPeloGit(projectRoot, STATE_DIR);
 }
 
 function hasGitMarker(start) {

@@ -27,10 +27,14 @@ Usar esta referência quando for necessário instalar, configurar ou adaptar Cyp
    consumidor com o asset inteiro.
 7. Instalar ou atualizar dependências somente quando o pedido autorizar. Caso contrário, informar o
    comando exato e continuar no que não depender dele.
-8. Garantir `.agents/state/` no `.gitignore` do consumidor **antes do primeiro reindex**. O grafo é
-   derivado e regenerável, e o `qa-reindex` reprova de saída enquanto o diretório não estiver
-   ignorado (`.agents/state/ não está ignorado pelo Git`). Não ignorar `.agents/config/` junto: o
-   registro de handlers é fonte de verdade e precisa ser versionado.
+8. Garantir `.agents/state/` e `reports/` no `.gitignore` do consumidor **antes do primeiro
+   reindex**. O grafo é derivado e regenerável, e o `qa-reindex` reprova de saída enquanto o
+   diretório não estiver ignorado (`.agents/state/ não está ignorado pelo Git`). O `reports/`
+   guarda o relatório do replay, que registra **payloads reais — inclusive o corpo do login,
+   com credencial em texto claro**, porque é isso que torna o replay fiel; um `git add .`
+   distraído põe senha no histórico para sempre. O `qa-replay run` avisa quando encontra
+   qualquer um dos dois desprotegido. Não ignorar `.agents/config/` junto: o registro de
+   handlers é fonte de verdade e precisa ser versionado.
 9. Consultar [organizar-codigo.md](organizar-codigo.md) e
    [padroes-de-codigo-cypress.md](padroes-de-codigo-cypress.md). Adaptar completamente rotas,
    campos, schemas, perfis, transporte e cleanup antes de escrever a suíte.
@@ -75,7 +79,9 @@ colidirem, oferecer estes scripts:
   "format:check": "prettier . --check",
   "qa:check": "npm run format:check && npm run lint && npm run test:api",
   "qa:reindex:check": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --check",
-  "qa:reindex": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>"
+  "qa:reindex": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>",
+  "qa:faillens": "node .agents/skills/qa-api/scripts/qa-replay.mjs run --open",
+  "qa:faillens:open": "node .agents/skills/qa-api/scripts/qa-replay.mjs open"
 }
 ```
 

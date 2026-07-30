@@ -63,6 +63,7 @@ nav:
           - Como usar: skills/qa-api/como-usar.md
           - Graphify e reindexação: skills/qa-api/graphify.md
           - Cobertura e validação: skills/qa-api/cobertura.md
+          - Replay de falhas: skills/qa-api/replay.md
           - Handlers compartilhados: skills/qa-api/handlers-compartilhados.md
           - Problemas comuns: skills/qa-api/problemas-comuns.md
           - Glossário da QA API: skills/qa-api/glossario.md

@@ -30,6 +30,7 @@ Veja também:
 - [Catálogo de testes](catalogo-de-testes.md)
 - [Como usar](como-usar.md)
 - [Cobertura e oráculos](cobertura.md)
+- [Replay de falhas](replay.md)
 - [Graphify](graphify.md)
 
 :material-feather: Criado e mantido por **Marcos Quintino**

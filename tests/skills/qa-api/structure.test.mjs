@@ -47,6 +47,7 @@ test("SKILL.md mantém metadata mínima e roteia as referências diretamente", (
     "references/organizar-codigo.md",
     "references/padroes-de-codigo-cypress.md",
     "references/preparar-projeto.md",
+    "references/reproduzir-falha.md",
     "references/revisar-testes.md",
     "references/seguranca-e-dados.md",
     "references/validar-respostas.md",
@@ -256,6 +257,7 @@ test("estrutura da fase 2.1 exclui o motor v3, evals e documentação interna", 
     "scripts/cobertura/tags.mjs",
     "scripts/qa-cobertura.mjs",
     "scripts/qa-reindex.mjs",
+    "scripts/qa-replay.mjs",
     "scripts/validar-suite-gerada.mjs",
   ]);
   assert.deepEqual(filesUnder("tools"), ["tools/qa-reindex.mjs"]);
@@ -273,6 +275,36 @@ test("estrutura da fase 2.1 exclui o motor v3, evals e documentação interna", 
   ]) {
     assert.doesNotMatch(operationalCorpus, stale);
   }
+});
+
+test("o pacote do FailLens chega inteiro na distribuição", () => {
+  // Guarda grosseira de propósito: uma lista fechada dos 35 arquivos viraria
+  // churn a cada toque no pacote. O que precisa ser pego aqui é a cópia
+  // truncada ou parcial, que hoje passaria no CI sem nenhuma asserção.
+  const arquivos = filesUnder("faillens");
+  assert.ok(
+    arquivos.length >= 30,
+    `faillens/ veio com ${arquivos.length} arquivos — cópia parcial?`,
+  );
+
+  for (const caminho of [
+    "faillens/bin/faillens.js",
+    "faillens/package.json",
+    "faillens/LICENSE",
+    "faillens/README.md",
+    "faillens/dist/templates/clientScript.js",
+    "faillens/dist/templates/styles.js",
+    "faillens/dist/templates/reportTemplate.js",
+  ]) {
+    assert.ok(arquivos.includes(caminho), `faltando na distribuição: ${caminho}`);
+  }
+
+  // O fork é MIT e foi remontado a partir de faixas de linha de um build
+  // específico. Sem esse registro no README, refazê-lo vira adivinhação.
+  const readme = read("faillens/README.md");
+  assert.match(readme, /Proveniência/);
+  assert.match(readme, /faillens 0\.1\.0|versão \*\*0\.1\.0\*\*/i);
+  assert.match(read("faillens/LICENSE"), /MIT License/);
 });
 
 test("metadata da interface representa a fase 2.1", () => {

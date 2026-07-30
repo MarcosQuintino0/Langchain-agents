@@ -1,0 +1,14 @@
+{
+  "name": "faillens-replay",
+  "version": "0.1.0-replay.1",
+  "description": "Replay local de requests capturadas em testes de API com Cypress. Fork replay-only do FailLens, distribuido dentro da skill qa-api.",
+  "license": "MIT",
+  "private": true,
+  "bin": {
+    "faillens": "./bin/faillens.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": ["cypress", "api-testing", "replay", "debugging"]
+}
