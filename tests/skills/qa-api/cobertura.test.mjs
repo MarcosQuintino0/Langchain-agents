@@ -266,6 +266,23 @@ it("cria no limite e persiste", () => { cy.wrap(1).should("equal", 1); });
   assert.equal(model.resumo.aprovadas, 0, "nada aprovado enquanto houver falha na categoria");
 });
 
+test("dois diretórios reprovam em vez de escolher o primeiro em silêncio", (context) => {
+  const root = createTemporarySuite();
+  context.after(() => rmSync(root, { recursive: true, force: true }));
+  write(root, "crud.cy.js", `// @endpoint POST /x @cat CAT-01\nit("cria", () => {});\n`);
+  write(root, "_support/cobertura.json", JSON.stringify({ recurso: "x", endpoints: [{ endpoint: "POST /x", cats: ["CAT-01"] }] }));
+
+  // Nasce de `npm run qa:cobertura -- <recurso>` sobre um script que já fixou o
+  // diretório: os dois chegam no argv. Escolher o primeiro entrega o relatório da
+  // suíte inteira a quem pediu um recurso — escopo errado que ninguém confere.
+  const resultado = spawnSync(process.execPath, [script, root, join(root, "sub"), "--json"], {
+    encoding: "utf8",
+  });
+  assert.equal(resultado.status, 1, "aceitou dois caminhos");
+  assert.match(resultado.stderr, /dois diretorios informados/);
+  assert.equal(resultado.stdout.trim(), "", "gerou relatório mesmo com escopo ambíguo");
+});
+
 test("reporter json de fábrica do Cypress: estado vem da lista, não de um campo", (context) => {
   const root = createTemporarySuite();
   context.after(() => rmSync(root, { recursive: true, force: true }));

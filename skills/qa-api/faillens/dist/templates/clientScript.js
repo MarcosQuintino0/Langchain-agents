@@ -423,9 +423,18 @@ exports.clientScript = String.raw`
         renovarTokenHtml(test) +
         '<p class="replay-note">Use isto quando quiser trocar o token antes de reenviar requests autenticadas.</p></div>';
     }
-    return '<div class="replay-tab-panel"><div class="replay-panel-head"><b>Payload enviado no replay</b><span>JSON</span></div>' +
+    // O rotulo era "Payload enviado no replay", e mentia: o textarea mostra o corpo
+    // CAPTURADO, editavel, e a troca dos identificadores encadeados so acontece no
+    // envio (montarPayload). Quem lia via o id velho na tela depois de reproduzir a
+    // sequencia e concluia que o replay tinha reenviado o id errado.
+    var encadeadas = (request.usedVariables || []).filter(function (ref) { return ref !== "$TOKEN"; });
+    var nota = encadeadas.length
+      ? 'Corpo como foi capturado. Os identificadores encadeados (' + e(encadeadas.join(", ")) +
+        ') sao trocados <b>no envio</b> pelos valores que este replay obteve — por isso o numero acima nao muda na tela.'
+      : 'Voce pode ajustar o corpo antes de enviar a request selecionada.';
+    return '<div class="replay-tab-panel"><div class="replay-panel-head"><b>Corpo da request</b><span>capturado · editavel</span></div>' +
       '<textarea class="replay-textarea replay-editor-area body" data-replay-body spellcheck="false">' + e(replayBodyText(request)) + '</textarea>' +
-      '<p class="replay-note">Voce pode ajustar o corpo antes de enviar a request selecionada.</p></div>';
+      '<p class="replay-note">' + nota + '</p></div>';
   }
 
   // ---------- idade da captura ----------
@@ -771,9 +780,19 @@ exports.clientScript = String.raw`
     if (!subs.length) return "";
     return subs.map(function (item) {
       var origem = (test.requests || []).find(function (c) { return c.id === item.sourceRequestId; });
-      return '<div class="subst"><code>' + e(String(item.to == null ? "" : item.to)) + '</code>' +
-        '<span>era ' + e(String(item.from == null ? "?" : item.from)) + ' no teste' +
-        (origem ? ' · veio de ' + e(origem.method + " " + chainedUrl(origem)) : "") + '</span></div>';
+      var de = item.from == null ? "" : String(item.from);
+      var para = item.to == null ? "" : String(item.to);
+      // "762 → 771" se le sozinho; um numero solto obriga o leitor a adivinhar
+      // qual dos dois ele esta vendo.
+      var troca = de && para ? e(de) + " → " + e(para) : e(para || de);
+      var alvo = item.ref ? e(String(item.ref)) : "Identificador";
+      return '<div class="subst"><code>' + troca + '</code>' +
+        '<span>' + alvo + ' trocado automaticamente no envio' +
+        (origem
+          ? ' — o registro do teste ja nao existe, entao vale o que ' +
+            e(origem.method + " " + chainedUrl(origem)) + ' devolveu neste replay'
+          : "") +
+        '</span></div>';
     }).join("");
   }
 

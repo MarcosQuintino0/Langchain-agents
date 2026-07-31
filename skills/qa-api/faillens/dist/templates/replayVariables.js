@@ -74,7 +74,16 @@ function applyReplayVariables(test, request, payload, state) {
             headers: replace(next.headers, original, binding.value),
             body: replace(next.body, original, binding.value),
         };
-        substitutions.push({ ref, sourceRequestId: binding.sourceRequestId });
+        // `from` e `to` viajam junto porque a legenda da tela promete os dois:
+        // "<novo> · era <antigo> no teste · veio de <origem>". Sem eles a caixa
+        // saía vazia e o antigo virava "?" — o aviso aparecia em todo replay
+        // encadeado sem dizer o que, afinal, foi trocado.
+        substitutions.push({
+            ref,
+            sourceRequestId: binding.sourceRequestId,
+            from: original,
+            to: binding.value,
+        });
     }
     return { payload: next, substitutions };
 }

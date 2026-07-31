@@ -691,6 +691,84 @@ test("a captura preserva auth, form e qs — sem eles o replay envia outra coisa
   assert.deepEqual(normalizado.qs, { tenant: "42" });
 });
 
+test("a legenda se explica sem o leitor precisar deduzir", async () => {
+  const { clientScript } = await import(
+    `file://${join(faillensRoot, "dist/templates/clientScript.js").replaceAll("\\", "/")}`
+  ).then((modulo) => modulo.default ?? modulo);
+
+  // "762 → 771" se lê sozinho; um número solto obriga a adivinhar qual dos dois
+  // está na tela. E dizer "trocado automaticamente no envio" evita a leitura de
+  // que o replay mandou o valor errado.
+  assert.match(clientScript, /e\(de\) \+ " → " \+ e\(para\)/);
+  assert.match(clientScript, /trocado automaticamente no envio/);
+  assert.match(clientScript, /o registro do teste ja nao existe/);
+
+  // O "?" antigo aparecia sempre que o valor faltava, sem dizer nada.
+  assert.ok(
+    !clientScript.includes('"era " + e(String(item.from == null ? "?"'),
+    "voltou o texto que mostrava ? no lugar do valor",
+  );
+});
+
+test("o painel do corpo não promete mostrar o que foi enviado", async () => {
+  const { clientScript } = await import(
+    `file://${join(faillensRoot, "dist/templates/clientScript.js").replaceAll("\\", "/")}`
+  ).then((modulo) => modulo.default ?? modulo);
+
+  // O textarea mostra o corpo CAPTURADO e editável; a troca dos identificadores
+  // encadeados acontece só no envio. Com o rótulo antigo ("Payload enviado no
+  // replay"), quem reproduzia a sequência via o id velho na tela e concluía que
+  // o replay tinha reenviado o id errado — quando não tinha.
+  assert.ok(
+    !clientScript.includes("<b>Payload enviado no replay</b>"),
+    "o rótulo voltou a prometer o envio",
+  );
+  assert.match(clientScript, /<b>Corpo da request<\/b>/);
+  assert.match(clientScript, /sao trocados <b>no envio<\/b>/);
+  // A explicação só aparece quando a request realmente usa variável encadeada:
+  // aviso que aparece sempre é aviso que ninguém lê.
+  assert.match(clientScript, /encadeadas\.length\s*\n?\s*\?/);
+});
+
+test("a legenda de substituição diz o que trocou, não só de onde veio", async () => {
+  const { applyReplayVariables, captureReplayVariables } = await import(
+    `file://${join(faillensRoot, "dist/templates/replayVariables.js").replaceAll("\\", "/")}`
+  ).then((modulo) => modulo.default ?? modulo);
+
+  // No teste o POST devolveu id 7; no replay ele devolveu 42. O PUT seguinte
+  // precisa sair com 42, e a tela precisa DIZER isso.
+  const test = {
+    requests: [
+      {
+        id: "r1",
+        method: "POST",
+        url: "/recurso/cadastrar",
+        responseBody: { id: 7 },
+        generatedVariablePaths: { $ID: "id" },
+      },
+      { id: "r2", method: "PUT", url: "/recurso/atualizar", usedVariables: ["$ID"] },
+    ],
+  };
+  const estado = {};
+  captureReplayVariables(test.requests[0], { id: 42 }, estado);
+  const resultado = applyReplayVariables(
+    test,
+    test.requests[1],
+    { url: "/recurso/atualizar", headers: {}, body: { id: 7 } },
+    estado,
+  );
+
+  assert.equal(resultado.payload.body.id, 42, "o replay reenviou o id velho");
+
+  // A tela renderiza "<to> · era <from> no teste · veio de <origem>". Sem os
+  // dois campos a caixa saía vazia e o antigo virava "?" — aviso que aparecia
+  // em todo replay encadeado sem dizer o que foi trocado.
+  const substituicao = resultado.substitutions[0];
+  assert.equal(substituicao.from, 7, "a legenda não sabe o valor do teste");
+  assert.equal(substituicao.to, 42, "a legenda não sabe o valor novo");
+  assert.equal(substituicao.sourceRequestId, "r1");
+});
+
 test("o replay monta Basic auth e form-urlencoded como o cy.request faria", () => {
   const fonte = readFileSync(join(faillensRoot, "dist/server/localReportServer.js"), "utf8");
 

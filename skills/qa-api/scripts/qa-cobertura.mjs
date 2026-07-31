@@ -122,6 +122,11 @@ export function parseArgs(argv) {
     else if (arg === "--json") opts.json = true;
     else if (arg === "--help" || arg === "-h") opts.help = true;
     else if (!arg.startsWith("-") && opts.directory === undefined) opts.directory = arg;
+    // Um segundo caminho quase sempre nasce de `npm run qa:cobertura -- <recurso>`
+    // sobre um script que ja fixou o diretorio: os dois chegam aqui e o primeiro
+    // vencia calado, entregando o relatorio da suite inteira para quem pediu um
+    // recurso. Relatorio de escopo errado e pior que erro — ninguem confere.
+    else if (!arg.startsWith("-")) opts.diretorioExtra = arg;
   }
   return opts;
 }
@@ -136,6 +141,17 @@ export function main(argv) {
   if (!opts.directory) {
     process.stderr.write(`informe o diretorio de specs\n${AJUDA}\n`);
     return 0;
+  }
+  // Reprova, e nao escolhe um dos dois: quem passou dois caminhos quer o segundo
+  // (o `-- <recurso>` que digitou), e receber calado o relatorio do primeiro e
+  // acreditar num escopo que nao foi medido.
+  if (opts.diretorioExtra) {
+    process.stderr.write(
+      `dois diretorios informados: "${opts.directory}" e "${opts.diretorioExtra}".\n` +
+        `O escopo e um so. Se o script do package.json ja fixa um caminho, chame o comando direto:\n` +
+        `  node <skill>/scripts/qa-cobertura.mjs ${opts.diretorioExtra}\n`,
+    );
+    return 1;
   }
 
   let model;
