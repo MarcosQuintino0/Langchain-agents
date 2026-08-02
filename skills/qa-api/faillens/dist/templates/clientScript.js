@@ -844,6 +844,9 @@ exports.clientScript = String.raw`
         '<button class="acao-btn" data-gerar-png' +
         ' title="Grava o PNG em reports/faillens/prints/ sem abrir janela de escolha de pasta.">' +
         CAMERA_ICON + ' Gerar PNG</button>' +
+        '<button class="acao-btn" data-exportar-colecao' +
+        ' title="Baixa a sequencia como colecao Postman v2.1 (.json), que o Postman abre nativamente e o Insomnia importa. Token e senha viram variaveis vazias.">' +
+        'Exportar colecao</button>' +
         '<span class="acao-nota">Enviar reenvia a chamada de verdade. Nada sai daqui sem voce clicar.</span>' +
       '</div>' +
       '<div class="duo' + (state.painelAmpliado ? " ampliado-" + state.painelAmpliado : "") + '">' +
@@ -1032,6 +1035,195 @@ exports.clientScript = String.raw`
     link.click();
     link.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  }
+
+  // ---------- exportar coleção (Postman v2.1) ----------
+  //
+  // v2.1 em JSON, e nao YAML, porque colecao do Postman nao existe em YAML: o
+  // formato e JSON por definicao. O unico YAML que os dois importam e OpenAPI,
+  // que descreve endpoints — oito POST /cadastrar com corpos diferentes viram
+  // uma operacao so, perdendo justamente a chamada que se quer reproduzir.
+  // O Insomnia importa colecao Postman, entao um arquivo serve aos dois.
+  var CHAVES_SECRETAS = /^(senha|password|client_?secret|secret|token|access_?token|refresh_?token|api_?key|jwt)$/i;
+
+  function valorGeradoPor(test, ref) {
+    var gerador = (test.requests || []).find(function (r) {
+      return r.generatedVariablePaths && r.generatedVariablePaths[ref];
+    });
+    if (!gerador) return undefined;
+    var valor = gerador.responseBody;
+    var partes = String(gerador.generatedVariablePaths[ref]).split(".");
+    for (var i = 0; i < partes.length; i += 1) {
+      if (!valor || typeof valor !== "object") return undefined;
+      valor = valor[partes[i]];
+    }
+    return ["string", "number", "boolean"].indexOf(typeof valor) >= 0 ? valor : undefined;
+  }
+
+  function nomeDeVariavel(ref) {
+    return String(ref).replace(/^\$/, "").replace(/[^A-Za-z0-9_]/g, "_") || "VALOR";
+  }
+
+  // Troca o valor literal capturado pela variavel da colecao. Exportar o id cru
+  // entrega uma colecao que so devolve 404: o registro morreu no cleanup.
+  function comVariaveis(valor, trocas) {
+    if (typeof valor === "string") {
+      var saida = valor;
+      trocas.forEach(function (t) { saida = saida.split(String(t.de)).join("{{" + t.para + "}}"); });
+      return saida;
+    }
+    if (typeof valor === "number" || typeof valor === "boolean") {
+      var achou = trocas.find(function (t) { return t.de === valor; });
+      return achou ? "{{" + achou.para + "}}" : valor;
+    }
+    if (Array.isArray(valor)) return valor.map(function (item) { return comVariaveis(item, trocas); });
+    if (valor && typeof valor === "object") {
+      var objeto = {};
+      Object.keys(valor).forEach(function (chave) {
+        // Credencial nunca vai literal para um arquivo que sai da maquina.
+        objeto[chave] = CHAVES_SECRETAS.test(chave)
+          ? "{{" + chave.toLowerCase() + "}}"
+          : comVariaveis(valor[chave], trocas);
+      });
+      return objeto;
+    }
+    return valor;
+  }
+
+  function itemDaColecao(test, request, trocas, segredos) {
+    var url = String(request.originalUrl || request.url || "");
+    var origem = "";
+    try { origem = new URL(url).origin; } catch (_) {}
+    var caminho = origem ? url.slice(origem.length) : url;
+    var qs = request.requestQs || {};
+    var busca = Object.keys(qs).map(function (chave) {
+      return encodeURIComponent(chave) + "=" + encodeURIComponent(String(qs[chave]));
+    }).join("&");
+
+    var headers = [];
+    Object.keys(request.requestHeaders || {}).forEach(function (chave) {
+      var valor = String(request.requestHeaders[chave]);
+      if (chave.toLowerCase() === "authorization") {
+        valor = /^Bearer\s+/i.test(valor) ? "Bearer {{token}}" : "{{token}}";
+      }
+      headers.push({ key: chave, value: valor });
+    });
+
+    var item = {
+      name: String(request.method || "GET") + " " + comVariaveis(caminho, trocas),
+      request: {
+        method: String(request.method || "GET").toUpperCase(),
+        header: headers,
+        url: "{{baseUrl}}" + comVariaveis(caminho, trocas) + (busca ? (caminho.indexOf("?") >= 0 ? "&" : "?") + busca : ""),
+      },
+    };
+
+    if (request.requestAuth) {
+      segredos.usuario = true;
+      item.request.auth = {
+        type: "basic",
+        basic: [{ key: "username", value: "{{usuario}}" }, { key: "password", value: "{{senha}}" }],
+      };
+    }
+
+    if (request.requestBody !== undefined && request.requestBody !== null) {
+      var corpo = comVariaveis(request.requestBody, trocas);
+      if (request.requestForm && corpo && typeof corpo === "object") {
+        item.request.body = {
+          mode: "urlencoded",
+          urlencoded: Object.keys(corpo).map(function (chave) {
+            return { key: chave, value: String(corpo[chave]) };
+          }),
+        };
+      } else {
+        var raw = typeof corpo === "string" ? corpo : JSON.stringify(corpo, null, 2);
+        // Numero que virou variavel sai sem aspas: o corpo e template, e o
+        // Postman resolve {{ID}} para 771 antes de enviar. Deixar "771" mudaria
+        // o tipo do campo e o replay deixaria de ser fiel ao teste.
+        trocas.forEach(function (t) {
+          if (typeof t.de === "number") raw = raw.split('"{{' + t.para + '}}"').join("{{" + t.para + "}}");
+        });
+        item.request.body = { mode: "raw", raw: raw, options: { raw: { language: "json" } } };
+      }
+    }
+
+    // Encadeamento: quem gera o id grava na variavel para as chamadas seguintes.
+    var gera = Object.keys(request.generatedVariablePaths || {}).filter(function (ref) { return ref !== "$TOKEN"; });
+    if (gera.length) {
+      item.event = [{
+        listen: "test",
+        script: {
+          type: "text/javascript",
+          exec: ["var corpo = pm.response.json();"].concat(gera.map(function (ref) {
+            var caminhoJs = String(request.generatedVariablePaths[ref]).split(".").map(function (p) {
+              return "[" + JSON.stringify(p) + "]";
+            }).join("");
+            return 'pm.collectionVariables.set("' + nomeDeVariavel(ref) + '", corpo' + caminhoJs + ");";
+          })),
+        },
+      }];
+    }
+    return item;
+  }
+
+  function postmanCollection(test) {
+    var requests = test.requests || [];
+    var trocas = [];
+    var segredos = {};
+    requests.forEach(function (r) {
+      Object.keys(r.generatedVariablePaths || {}).forEach(function (ref) {
+        if (ref === "$TOKEN" || trocas.some(function (t) { return t.ref === ref; })) return;
+        var valor = valorGeradoPor(test, ref);
+        if (valor !== undefined) trocas.push({ ref: ref, de: valor, para: nomeDeVariavel(ref) });
+      });
+    });
+
+    var origem = "";
+    for (var i = 0; i < requests.length && !origem; i += 1) {
+      try { origem = new URL(String(requests[i].originalUrl || requests[i].url)).origin; } catch (_) {}
+    }
+
+    var itens = requests.map(function (r) { return itemDaColecao(test, r, trocas, segredos); });
+
+    // Declara exatamente as variaveis que os itens usam, lendo o proprio JSON
+    // gerado. Manter uma lista paralela a mao esquece a que foi acrescentada
+    // depois — e variavel nao declarada e campo em branco no Postman, sem aviso.
+    var variaveis = [{ key: "baseUrl", value: origem }];
+    var declaradas = { baseUrl: true };
+    var encontradas = JSON.stringify(itens).match(/\{\{([A-Za-z0-9_]+)\}\}/g) || [];
+    encontradas.forEach(function (marca) {
+      var nome = marca.slice(2, -2);
+      if (declaradas[nome]) return;
+      declaradas[nome] = true;
+      variaveis.push({ key: nome, value: "" });
+    });
+
+    return {
+      info: {
+        name: (report.project && report.project.name ? report.project.name + " · " : "") + String(test.title || "Sequencia capturada"),
+        schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+        description:
+          "Sequencia capturada pelo FailLens em " + String(report.generatedAt || "") + ".\n\n" +
+          "Credenciais e identificadores viraram variaveis: preencha token, usuario e senha antes de usar. " +
+          "Os identificadores encadeados sao preenchidos sozinhos pela chamada que os gera.",
+      },
+      variable: variaveis,
+      item: itens,
+    };
+  }
+
+  function exportarColecao(test) {
+    var texto = JSON.stringify(postmanCollection(test), null, 2);
+    var blob = new Blob([texto], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = String(test.title || "faillens").replace(/[^a-z0-9]+/gi, "-").slice(0, 60) + ".postman_collection.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+    flash("Colecao baixada — importe no Postman ou no Insomnia");
   }
 
   function nomeDoPrint(test, request) {
@@ -1434,6 +1626,11 @@ exports.clientScript = String.raw`
       var alvoPng = (current.test.requests || []).find(function (r) { return r.id === state.requestId; })
         || failureRequest(current.test);
       gerarPng(current.test, alvoPng, png);
+      return;
+    }
+    var exportar = event.target.closest("[data-exportar-colecao]");
+    if (exportar) {
+      exportarColecao(current.test);
       return;
     }
     var print = event.target.closest("[data-copiar-print]");

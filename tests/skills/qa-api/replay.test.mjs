@@ -691,6 +691,109 @@ test("a captura preserva auth, form e qs — sem eles o replay envia outra coisa
   assert.deepEqual(normalizado.qs, { tenant: "42" });
 });
 
+// ---------------------------------------------------------------------------
+// Exportar coleção
+//
+// v2.1 em JSON, não YAML: coleção do Postman não existe em YAML, e o único YAML
+// que os dois importam é OpenAPI, que descreve endpoints — oito POST iguais com
+// corpos diferentes viram uma operação só, perdendo a chamada que se quer
+// reproduzir. O Insomnia importa coleção Postman, então um arquivo serve aos dois.
+// ---------------------------------------------------------------------------
+
+async function gerarColecao(relatorio, teste) {
+  const { clientScript } = await import(
+    `file://${join(faillensRoot, "dist/templates/clientScript.js").replaceAll("\\", "/")}`
+  ).then((modulo) => modulo.default ?? modulo);
+
+  // O gerador vive no script do navegador; aqui ele é avaliado com os stubs
+  // mínimos, para o teste exercitar o código de verdade e não uma cópia.
+  const fonte = clientScript.slice(
+    clientScript.indexOf("var CHAVES_SECRETAS"),
+    clientScript.indexOf("function exportarColecao"),
+  );
+  const { postmanCollection } = new Function(
+    "report",
+    "URL",
+    `${fonte}\nreturn { postmanCollection: postmanCollection };`,
+  )(relatorio, URL);
+  return postmanCollection(teste);
+}
+
+test("a coleção exportada abre no Postman e no Insomnia sem ajuste", async () => {
+  const teste = {
+    id: "t1",
+    title: "deve rejeitar atualizacao com titulo em array",
+    requests: [
+      {
+        id: "r1",
+        method: "POST",
+        url: "https://api.exemplo.com/crm/mensagem_rapida/cadastrar",
+        requestHeaders: { "Content-Type": "application/json", Authorization: "Bearer abc.123.xyz" },
+        requestBody: { titulo: "QA-1" },
+        responseBody: { id: 762 },
+        generatedVariablePaths: { $ID: "id" },
+      },
+      {
+        id: "r2",
+        method: "PUT",
+        url: "https://api.exemplo.com/crm/mensagem_rapida/atualizar",
+        requestHeaders: { Authorization: "Bearer abc.123.xyz" },
+        requestBody: { id: 762, titulo: [1, 2, 3] },
+        usedVariables: ["$ID"],
+      },
+      {
+        id: "r3",
+        method: "POST",
+        url: "https://api.exemplo.com/uaa2/oauth/token",
+        requestHeaders: { "Content-Type": "application/x-www-form-urlencoded" },
+        requestBody: { grant_type: "password", username: "admin@exemplo.io", password: "s3nh4-real" },
+        requestForm: true,
+        requestAuth: { username: "cliente", password: "segredo" },
+      },
+    ],
+  };
+  const colecao = await gerarColecao(
+    { project: { name: "crm" }, generatedAt: "2026-07-31T00:00:00.000Z" },
+    teste,
+  );
+  const texto = JSON.stringify(colecao);
+
+  assert.match(colecao.info.schema, /v2\.1\.0/, "sem o schema o Postman recusa o arquivo");
+  assert.equal(colecao.item.length, 3, "uma request capturada, um item");
+
+  // Nenhum segredo literal: o arquivo sai da máquina e vai para anexo de chamado.
+  assert.ok(!texto.includes("abc.123.xyz"), "o token foi junto no arquivo");
+  assert.ok(!texto.includes("s3nh4-real"), "a senha do login foi junto no arquivo");
+  assert.ok(!texto.includes("segredo"), "a senha do basic auth foi junto no arquivo");
+  assert.match(texto, /Bearer \{\{token\}\}/);
+
+  // Identificador encadeado: exportar 762 cru entrega coleção que só dá 404,
+  // porque o registro morreu no cleanup. E número não pode virar string.
+  const put = colecao.item[1];
+  assert.match(put.request.body.raw, /"id": \{\{ID\}\}/, "o id virou texto ou ficou cru");
+  assert.ok(!put.request.body.raw.includes("762"), "o id capturado foi exportado literal");
+  const geradora = colecao.item[0];
+  assert.match(
+    geradora.event[0].script.exec.join("\n"),
+    /pm\.collectionVariables\.set\("ID"/,
+    "ninguém preenche a variável encadeada",
+  );
+
+  // Variável usada e não declarada é campo em branco no Postman, sem aviso.
+  const usadas = [...new Set((texto.match(/\{\{([A-Za-z0-9_]+)\}\}/g) ?? []))].map((m) => m.slice(2, -2));
+  const declaradas = colecao.variable.map((v) => v.key);
+  assert.deepEqual(
+    usadas.filter((nome) => !declaradas.includes(nome)),
+    [],
+    "variável usada sem declaração",
+  );
+  assert.equal(colecao.variable.find((v) => v.key === "baseUrl").value, "https://api.exemplo.com");
+
+  // form-urlencoded precisa continuar urlencoded, senão o login não autentica.
+  assert.equal(colecao.item[2].request.body.mode, "urlencoded");
+  assert.equal(colecao.item[2].request.auth.type, "basic");
+});
+
 test("a legenda se explica sem o leitor precisar deduzir", async () => {
   const { clientScript } = await import(
     `file://${join(faillensRoot, "dist/templates/clientScript.js").replaceAll("\\", "/")}`
