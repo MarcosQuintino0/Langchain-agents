@@ -1,0 +1,17 @@
+default_model: deepseek/deepseek-v4-flash
+app_title: QA API Agents
+max_tokens: 16384
+max_retries: 2
+temperature: 0
+structured_output:
+  preferred: json_schema
+  fallback: tool_calling
+  format_repair_attempts: 1
+provider:
+  mode: balanced
+  require_parameters: true
+  data_collection: deny
+  zdr: false
+  allow_fallbacks: true
+  only: []
+  sort: null

@@ -1,0 +1,9 @@
+{
+  "name": "qa-agents-offline-lab",
+  "private": true,
+  "scripts": {
+    "cy:run": "node -e \"process.exit(0)\"",
+    "format:check": "node -e \"process.exit(0)\"",
+    "lint": "node -e \"process.exit(0)\""
+  }
+}

@@ -1,0 +1,35 @@
+max_repair_rounds: 2
+max_command_output_bytes: 1048576
+max_source_read_bytes: 262144
+max_search_results: 200
+max_files_per_patch: 32
+max_patch_bytes: 1048576
+command_timeout_seconds: 300
+cypress_timeout_seconds: 1800
+llm_timeout_seconds: 600
+max_llm_calls: 100
+max_total_tokens: null
+max_cost_usd: null
+max_discovery_endpoints_per_shard: 1
+max_planning_endpoints_per_shard: 1
+model_context_window_tokens: 131072
+discovery_max_output_tokens: 12288
+planner_max_output_tokens: 16384
+reasoning_output_reserve_tokens: 2048
+max_model_calls_per_shard: 2
+max_tool_calls_per_shard: 64
+max_graph_steps: 256
+role_context_window_tokens:
+  discovery: 131072
+  planner: 131072
+  builder: 131072
+  execution_analyst: 131072
+  auditor: 131072
+  repairer: 131072
+role_max_output_tokens:
+  discovery: 12288
+  planner: 16384
+  builder: 16384
+  execution_analyst: 8192
+  auditor: 12288
+  repairer: 12288

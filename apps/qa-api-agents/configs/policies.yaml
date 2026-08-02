@@ -1,0 +1,32 @@
+common:
+  - skills/qa-api/SKILL.md
+preflight:
+  - skills/qa-api/references/preparar-projeto.md
+discovery:
+  - skills/qa-api/references/descobrir-backend.md
+  - skills/qa-api/references/seguranca-e-dados.md
+planner:
+  - skills/qa-api/references/catalogo-de-testes.md
+  - skills/qa-api/references/validar-respostas.md
+  - skills/qa-api/references/criar-testes.md
+builder:
+  - skills/qa-api/references/criar-testes.md
+  - skills/qa-api/references/organizar-codigo.md
+  - skills/qa-api/references/padroes-de-codigo-cypress.md
+  - skills/qa-api/references/seguranca-e-dados.md
+execution_analyst:
+  - skills/qa-api/references/analisar-execucao.md
+  - skills/qa-api/references/validar-respostas.md
+  - skills/qa-api/references/reproduzir-falha.md
+auditor:
+  - skills/qa-api/references/revisar-testes.md
+  - skills/qa-api/references/auditar-cobertura.md
+  - skills/qa-api/references/descobrir-backend.md
+  - skills/qa-api/references/catalogo-de-testes.md
+  - skills/qa-api/references/validar-respostas.md
+repairer:
+  - skills/qa-api/references/criar-testes.md
+  - skills/qa-api/references/organizar-codigo.md
+  - skills/qa-api/references/padroes-de-codigo-cypress.md
+  - skills/qa-api/references/seguranca-e-dados.md
+  - skills/qa-api/references/analisar-execucao.md

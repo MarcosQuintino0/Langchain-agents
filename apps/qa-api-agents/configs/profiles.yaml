@@ -1,0 +1,19 @@
+profiles:
+  C2:
+    description: Same DeepSeek V4 Flash model and xhigh reasoning for every role.
+    roles:
+      discovery: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+      planner: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+      builder: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+      execution_analyst: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+      auditor: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+      repairer: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+  C3:
+    description: DeepSeek V4 Flash with xhigh reasoning for discovery/planning/audit and high elsewhere.
+    roles:
+      discovery: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+      planner: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+      builder: { model: deepseek/deepseek-v4-flash, reasoning: high }
+      execution_analyst: { model: deepseek/deepseek-v4-flash, reasoning: high }
+      auditor: { model: deepseek/deepseek-v4-flash, reasoning: xhigh }
+      repairer: { model: deepseek/deepseek-v4-flash, reasoning: high }
