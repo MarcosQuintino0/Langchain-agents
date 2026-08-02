@@ -1,0 +1,14 @@
+node_modules/
+.tmp-*/
+coverage/
+plano-impacto.json
+resultado-publicacao.json
+site/
+
+# Ambiente local / sessões de agente — não enviar ao gitlab
+.vscode/
+.claude/
+
+# Ferramentas locais de experimento (análise de transcript, comparação de gabaritos,
+# juiz cego). Ficam na máquina de quem roda o experimento; nada no projeto depende delas.
+scripts/dev/

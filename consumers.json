@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "consumers": [
+    {
+      "projectPath": "nexdom/tecnologia/qualidade/crm/crm-backend-e2e-cypress",
+      "defaultBranch": "develop",
+      "skills": ["qa-api", "qa-api-fuzz"]
+    }
+  ]
+}

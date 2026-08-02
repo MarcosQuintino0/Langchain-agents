@@ -1,0 +1,24 @@
+{
+  "name": "qa-agent-skills",
+  "private": true,
+  "description": "Catálogo central e sincronizador das skills de Qualidade.",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "validar": "node scripts/sincronizar-skills.mjs validar",
+    "validar:skills": "node scripts/validar-skill.mjs",
+    "test": "node --test \"tests/**/*.test.mjs\"",
+    "docs:serve": "python -m mkdocs serve --open",
+    "docs:build": "python -m mkdocs build --strict",
+    "calcular-impacto": "node scripts/sincronizar-skills.mjs impacto --saida plano-impacto.json",
+    "simular-publicacao": "node scripts/publicar-atualizacoes.mjs --plano plano-impacto.json --saida resultado-publicacao.json"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "fast-check": "^4.9.0",
+    "yaml": "^2.9.0"
+  }
+}

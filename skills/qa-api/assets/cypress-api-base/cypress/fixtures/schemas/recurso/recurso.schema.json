@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Recurso",
+  "type": "object",
+  "required": ["id", "nome", "descricao"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nome": {
+      "type": "string",
+      "minLength": 1
+    },
+    "descricao": {
+      "type": "string"
+    }
+  }
+}

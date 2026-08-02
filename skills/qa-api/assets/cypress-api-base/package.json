@@ -1,0 +1,34 @@
+{
+  "name": "qa-api-cypress-base",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "cy:open": "cypress open --e2e",
+    "cy:run": "cypress run",
+    "test:api": "cypress run --spec \"cypress/e2e/apis/**/*.cy.js\"",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier . --write",
+    "format:check": "prettier . --check",
+    "qa:check": "npm run format:check && npm run lint && npm run test:api",
+    "qa:reindex:check": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --check",
+    "qa:reindex": "node .agents/skills/qa-api/scripts/qa-reindex.mjs --backend <CAMINHO-DO-BACKEND>",
+    "qa:cobertura": "node .agents/skills/qa-api/scripts/qa-cobertura.mjs cypress/e2e/apis",
+    "qa:faillens": "node .agents/skills/qa-api/scripts/qa-replay.mjs run --open",
+    "qa:faillens:open": "node .agents/skills/qa-api/scripts/qa-replay.mjs open"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.32.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "cypress": "^15.19.0",
+    "eslint": "^9.32.0",
+    "eslint-plugin-cypress": "^5.1.1",
+    "globals": "^16.3.0",
+    "prettier": "^3.6.2"
+  }
+}
